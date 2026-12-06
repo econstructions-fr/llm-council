@@ -48,9 +48,7 @@ def run(author, request, disconnected=lambda:False):
         environment['CODEX_HOME']=str(work/'codex-home');Path(environment['CODEX_HOME']).mkdir(mode=0o700)
         if author=='codex':
             (Path(environment['CODEX_HOME'])/'auth.json').symlink_to(auth)
-            command=[str(executable),'exec','--ephemeral','--skip-git-repo-check','--json','--sandbox','read-only','-m',model,
-                     '-c','approval_policy="never"','-c','features.shell_tool=false','-c','web_search="disabled"','-c','agents.enabled=false',
-                     '--output-schema',str(schema),'--output-last-message',str(result),'-']
+            command=[sys.executable,str(Path(__file__).with_name('codex_rpc.py')),str(executable),model,str(schema),str(result)]
         else:
             command=[str(executable),'-p','--output-format','json','--json-schema',schema.read_text(),'--tools','',
                      '--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--no-session-persistence','--model',model,
@@ -82,8 +80,8 @@ def run(author, request, disconnected=lambda:False):
                     payload=parse_json(result.read_text());usage={};observed_models=set()
                     for line in stdout.splitlines():
                         event=json.loads(line)
-                        if isinstance(event.get('model'),str):observed_models.add(event['model'])
-                        if event.get('type')=='turn.completed':usage=event.get('usage',{})
+                        if event.get('identity_source')=='app_server_thread_and_routing' and isinstance(event.get('model'),str):observed_models.add(event['model'])
+                        usage=event.get('usage',{})
                 else:
                     event=json.loads(stdout)
                     if event.get('is_error'):return {'error':'CLI_FAILED_UNCERTAIN'}
@@ -94,7 +92,8 @@ def run(author, request, disconnected=lambda:False):
                     usage=event.get('usage',{})
                 version=subprocess.run([str(executable),'--version'],capture_output=True,timeout=10,env=environment,text=True,check=True).stdout.strip()
             except (ValueError,KeyError,OSError,subprocess.SubprocessError):return {'error':'INVALID_WORKER_REPLY'}
-            return {'provider':author,'model':model,'identity_evidence':'provider_reported' if model in observed_models else 'requested_unverified','cli_version':version,'payload':payload,'duration_ms':int((time.monotonic()-started)*1000),'usage':usage,'session_fresh':True}
+            evidence=('cli_runtime_reported' if author=='codex' else 'provider_reported') if model in observed_models else 'requested_unverified'
+            return {'provider':author,'model':model,'identity_evidence':evidence,'cli_version':version,'payload':payload,'duration_ms':int((time.monotonic()-started)*1000),'usage':usage,'session_fresh':True}
 
 
 def main():
