@@ -61,7 +61,8 @@ class Controller:
             pair('coverage')
             pair('answers')
             pair('review')
-            for n in range(1,p.intake['max_debate_rounds']+1):
+            debate_rounds=0 if p.intake['mode']=='review' else p.intake['max_debate_rounds']
+            for n in range(1,debate_rounds+1):
                 last='review' if n==1 else f'debate{n-1}'
                 rr=p.pair(last)
                 needs=any(r['verdict'] in ('DISCUSS','VERIFY') for v in rr.values() for r in v['reviews'])

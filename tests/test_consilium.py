@@ -41,6 +41,16 @@ class Cases(unittest.TestCase):
                 self.assertNotIn('preliminary_answer',json.dumps(c))
         row=self.store.read(self.run,'alice');self.assertEqual(row['state'],'READY');self.assertIsNone(row['outbox'][0]['acknowledged'])
 
+    def test_review_cycle_is_explicitly_shortened(self):
+        i=intake('short-review');i.mode='review';run=self.store.create('alice',i)
+        worker=SyntheticWorkers();result=Controller(self.store,worker).execute(run,'alice')
+        self.assertEqual(result['status'],'FINAL_CANDIDATE')
+        self.assertIn('abbreviated review',result['candidate']['cycle'])
+        self.assertEqual(len(worker.calls),12)
+        self.assertEqual(set(result['author_verdicts']),{'codex','claude'})
+        self.assertTrue(any(row['disposition']=='VERIFY' for row in result['candidate']['rows']))
+        self.assertEqual(result['coverage']['codex'],{'answers':3,'reviews':3,'questions':3})
+
     def test_idempotent_intake_and_owner_acl(self):
         self.assertEqual(self.run,self.store.create('alice',intake()))
         changed=intake();changed.prompt+='x'
