@@ -34,7 +34,10 @@ install -d -m 700 /var/backups/agent-consilium
 if [[ ! -e /var/backups/agent-consilium/encryption.key ]]; then
   umask 077; openssl rand -hex 32 > /var/backups/agent-consilium/encryption.key
 fi
-previous=$(readlink -f "$root/current" 2>/dev/null || true)
+previous=
+if [[ -L $root/current && -e $root/current ]]; then
+  previous=$(readlink -e "$root/current")
+fi
 # An interrupted bootstrap with no journal is not a working rollback release.
 if [[ -n $previous && ! -f /var/lib/agent-consilium/runs.sqlite ]] && ! systemctl is-active --quiet agent-consilium.service; then
   ln -sfn "$previous" "$root/failed-bootstrap"
@@ -50,7 +53,11 @@ for author in codex claude; do
   sed "s/@AUTHOR@/$author/g" "$release/ops/consilium-worker.socket.in" > "/etc/systemd/system/consilium-$author.socket"
   sed "s/@AUTHOR@/$author/g" "$release/ops/consilium-worker@.service.in" > "/etc/systemd/system/consilium-$author@.service"
 done
-if [[ -n $previous ]]; then ln -sfn "$previous" "$root/rollback"; fi
+if [[ -n $previous ]]; then
+  ln -sfn "$previous" "$root/rollback"
+elif [[ -L $root/rollback ]]; then
+  mv -T "$root/rollback" "$root/failed-rollback-$sha"
+fi
 ln -s "$release" "$root/candidate"
 mv -Tf "$root/candidate" "$root/current"
 systemctl daemon-reload
