@@ -25,7 +25,7 @@ The official MCP SDK stdio bridge exposes only `consilium_start`, `consilium_sta
 For an already authorized administrative stdio/SSH client, launch the bridge as the controller account through the existing admin channel:
 
 ```
-ssh -T <existing-admin-ssh-host> sudo -n -u consilium env -i HOME=/var/lib/consilium PATH=/usr/bin:/bin /opt/agent-consilium/current/venv/bin/python -m consilium.mcp_bridge
+ssh -T <existing-admin-ssh-host> sudo -n -u consilium env -i HOME=/var/lib/consilium PATH=/usr/bin:/bin PYTHONPATH=/opt/agent-consilium/current /opt/agent-consilium/current/venv/bin/python -m consilium.mcp_bridge
 ```
 
 This is not a new sudo grant or public endpoint. A client without that existing authority must not use it as an access workaround. Web-only clients still require a separately supported authenticated transport/client capability; installing this bridge does not add a ChatGPT/Claude connector, OAuth scope, callback or cross-platform delivery guarantee. Do not edit global connector credentials or expose the private socket to make a client appear connected.
