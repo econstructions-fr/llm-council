@@ -15,5 +15,9 @@ fi
 [[ $previous == /opt/agent-consilium/releases/* && -f $previous/SOURCE_SHA ]] || exit 2
 ln -s "$previous" "$root/revert"
 mv -Tf "$root/revert" "$root/current"
-systemctl restart agent-consilium.service consilium-egress.service
-curl --fail --unix-socket /run/agent-consilium/api.sock http://localhost/health
+systemctl restart agent-consilium.service consilium-egress.service consilium-codex.socket consilium-claude.socket
+for i in {1..20}; do
+  if curl --silent --fail --unix-socket /run/agent-consilium/api.sock http://localhost/health && systemctl is-active --quiet agent-consilium.service consilium-egress.service consilium-codex.socket consilium-claude.socket; then exit 0; fi
+  sleep 1
+done
+exit 3
