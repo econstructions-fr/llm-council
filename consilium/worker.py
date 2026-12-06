@@ -30,13 +30,13 @@ def run(author, request, disconnected=lambda:False):
     home=Path.home();executable=Path('/opt/agent-consilium/vendor')/author
     config=home/'worker.json'
     auth=home/('.codex/auth.json' if author=='codex' else '.claude/.credentials.json')
-    if not executable.is_file():return {'error':'CAPABILITY_UNAVAILABLE'}
-    if not auth.is_file() or not config.is_file():return {'error':'WAITING_AUTH'}
+    if not executable.is_file():return {'error':'CAPABILITY_UNAVAILABLE','safe_to_retry':True}
+    if not auth.is_file() or not config.is_file():return {'error':'WAITING_AUTH','safe_to_retry':True}
     settings=json.loads(config.read_text())
-    if set(settings)!={'model','auth_kind'} or settings['auth_kind']!='subscription' or not settings['model']:return {'error':'WAITING_AUTH'}
+    if set(settings)!={'model','auth_kind'} or settings['auth_kind']!='subscription' or not settings['model']:return {'error':'WAITING_AUTH','safe_to_retry':True}
     credentials=json.loads(auth.read_text())
-    if author=='codex' and (credentials.get('OPENAI_API_KEY') or not credentials.get('tokens')):return {'error':'WAITING_AUTH'}
-    if author=='claude' and not credentials.get('claudeAiOauth'):return {'error':'WAITING_AUTH'}
+    if author=='codex' and (credentials.get('OPENAI_API_KEY') or not credentials.get('tokens')):return {'error':'WAITING_AUTH','safe_to_retry':True}
+    if author=='claude' and not credentials.get('claudeAiOauth'):return {'error':'WAITING_AUTH','safe_to_retry':True}
     model=settings['model'];context=request['context'];timeout=min(240,max(1,int(request['timeout'])))
     environment=clean_env(home);started=time.monotonic()
     from .egress import bridge
@@ -56,8 +56,10 @@ def run(author, request, disconnected=lambda:False):
                      '--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--no-session-persistence','--model',model,
                      '--max-turns','1','--setting-sources','','--permission-mode','dontAsk']
         with (work/'stdout').open('w+b') as out, (work/'stderr').open('w+b') as err:
-            process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=out,stderr=err,cwd=work,env=environment,start_new_session=True)
-            process.stdin.write(encoded(context));process.stdin.close();code=None
+            prompt=work/'input.json';prompt.write_bytes(encoded(context))
+            with prompt.open('rb') as input_file:
+                process=subprocess.Popen(command,stdin=input_file,stdout=out,stderr=err,cwd=work,env=environment,start_new_session=True)
+            code=None
             while process.poll() is None:
                 gone=disconnected()
                 if gone or time.monotonic()-started>timeout:
@@ -77,21 +79,22 @@ def run(author, request, disconnected=lambda:False):
                 return {'error':'CLI_FAILED_UNCERTAIN'}
             try:
                 if author=='codex':
-                    payload=parse_json(result.read_text());usage={}
+                    payload=parse_json(result.read_text());usage={};observed_models=set()
                     for line in stdout.splitlines():
                         event=json.loads(line)
+                        if isinstance(event.get('model'),str):observed_models.add(event['model'])
                         if event.get('type')=='turn.completed':usage=event.get('usage',{})
                 else:
                     event=json.loads(stdout)
                     if event.get('is_error'):return {'error':'CLI_FAILED_UNCERTAIN'}
                     payload=event.get('structured_output')
                     if payload is None:payload=parse_json(event['result'])
-                    used=list(event.get('modelUsage',{}))
+                    used=list(event.get('modelUsage',{}));observed_models=set(used)
                     if used and model not in used:return {'error':'MODEL_IDENTITY_MISMATCH'}
                     usage=event.get('usage',{})
                 version=subprocess.run([str(executable),'--version'],capture_output=True,timeout=10,env=environment,text=True,check=True).stdout.strip()
             except (ValueError,KeyError,OSError,subprocess.SubprocessError):return {'error':'INVALID_WORKER_REPLY'}
-            return {'provider':author,'model':model,'cli_version':version,'payload':payload,'duration_ms':int((time.monotonic()-started)*1000),'usage':usage,'session_fresh':True}
+            return {'provider':author,'model':model,'identity_evidence':'provider_reported' if model in observed_models else 'requested_unverified','cli_version':version,'payload':payload,'duration_ms':int((time.monotonic()-started)*1000),'usage':usage,'session_fresh':True}
 
 
 def main():

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import './App.css';
 
@@ -47,11 +47,21 @@ export default function App() {
   const [runs, setRuns] = useState([]), [selected, setSelected] = useState(null), [run, setRun] = useState(null);
   const [result, setResult] = useState(null), [prompt, setPrompt] = useState(''), [error, setError] = useState('');
   const [mode, setMode] = useState('full'), [profile, setProfile] = useState('general'), [observed, setObserved] = useState(null);
+  const requestSequence = useRef(0);
+  const starting = useRef(false);
   async function refresh(id) {
-    setRuns(await api('runs'));
+    const sequence = ++requestSequence.current;
+    const listing = await api('runs');
+    if (sequence !== requestSequence.current) return;
+    setRuns(listing);
     if (id) {
-      const current = await api(`runs/${id}`); setRun(current); setObserved(new Date().toLocaleTimeString());
-      if (current.state === 'READY') setResult(await api(`runs/${id}/result`));
+      const current = await api(`runs/${id}`);
+      if (sequence !== requestSequence.current) return;
+      setRun(current); setObserved(new Date().toLocaleTimeString());
+      if (current.state === 'READY') {
+        const delivered = await api(`runs/${id}/result`);
+        if (sequence === requestSequence.current) setResult(delivered);
+      }
       else setResult(null);
     }
   }
@@ -66,7 +76,9 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, run?.state]);
   async function start(e) {
-    e.preventDefault(); setError('');
+    e.preventDefault();
+    if (starting.current) return;
+    starting.current = true; setError('');
     try {
       const created = await api('runs', { request_id: crypto.randomUUID(), prompt, goal: prompt,
         scope: 'Discussion of the supplied brief', exclusions: 'No target implementation, paid services or expanded access',
@@ -74,14 +86,14 @@ export default function App() {
         constraints: 'Preserve dissent; do not infer acceptance', criteria: 'Complete coverage and cited evidence',
         mode, profile, sources: [], origin: { client: 'panel', conversation_ref: 'private-panel', delivery_capability: 'pull' } });
       setSelected(created.run_id); await refresh(created.run_id);
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e.message); } finally { starting.current = false; }
   }
   async function action(name) { try { await api(`runs/${selected}/${name}`, {}); await refresh(selected); } catch (e) { setError(e.message); } }
   return <div className="consilium">
     <aside><h1>Agent Consilium</h1><p>Independent answers. Visible dissent.</p>
-      <button onClick={() => { setSelected(null); setRun(null); setResult(null); }}>New discussion</button>
+      <button onClick={() => { requestSequence.current++; setSelected(null); setRun(null); setResult(null); }}>New discussion</button>
       <button onClick={() => refresh(selected).catch(e => setError(e.message))}>Refresh</button>
-      <nav aria-label="Runs">{runs.map(item => <button key={item.id} className={selected === item.id ? 'selected' : ''} onClick={() => { setResult(null); setSelected(item.id); }}>{item.id.slice(0, 8)} · {item.state}</button>)}</nav>
+      <nav aria-label="Runs">{runs.map(item => <button key={item.id} className={selected === item.id ? 'selected' : ''} onClick={() => { requestSequence.current++; setResult(null); setRun(null); setSelected(item.id); }}>{item.id.slice(0, 8)} · {item.state}</button>)}</nav>
     </aside>
     <main>{error && <p role="alert">{error}</p>}
       {!selected ? <form onSubmit={start}><h2>Start a discussion</h2>

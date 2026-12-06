@@ -113,6 +113,8 @@ class Protocol:
         reply=Reply.model_validate(reply).model_dump()
         if reply['provider'] != author or reply['model'].lower() in ('unknown','default',''):
             raise ValueError('actual provider/model identity required')
+        if reply['identity_evidence']=='requested_unverified':
+            raise ValueError('MODEL_IDENTITY_UNVERIFIED')
         body=SCHEMAS[stage].model_validate(reply['payload']).model_dump()
         if stage=='crosswalk':
             # Validate own coverage immediately, before accepting both crosswalks.
@@ -188,7 +190,7 @@ class Protocol:
                 reply=self.get(stage,author)
                 if reply:
                     self.validate(stage,author,reply)
-        identities={a:{'provider':a,'model':self.get('independent',a)['model'],'cli_version':self.get('independent',a)['cli_version']} for a in AUTHORS}
+        identities={a:{'provider':a,'model':self.get('independent',a)['model'],'cli_version':self.get('independent',a)['cli_version'],'identity_evidence':self.get('independent',a)['identity_evidence']} for a in AUTHORS}
         return {'run_id':self.run,'status':'FINAL_CANDIDATE','acceptance':'AWAITING_DAVID',
                 'candidate':candidate,'author_verdicts':verdicts,'coverage':coverage,'identities':identities,
                 'intake_hash':digest(self.intake),'prompt_hash':digest(self.intake['prompt']),

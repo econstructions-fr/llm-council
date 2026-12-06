@@ -7,8 +7,9 @@ from .store import Conflict
 
 
 class WorkerError(Exception):
-    def __init__(self, code):
+    def __init__(self, code, safe_to_retry=False):
         self.code=code
+        self.safe_to_retry=safe_to_retry
         super().__init__(code)
 
 
@@ -45,7 +46,7 @@ class Controller:
                         try:reply=p.validate(stage,author,reply)
                         except ValidationError:raise WorkerError('INVALID_WORKER_REPLY') from None
                     except WorkerError as e:
-                        self.store.attempt_error(run,token,fence,stage,author,e.code)
+                        self.store.attempt_error(run,token,fence,stage,author,e.code,e.safe_to_retry)
                         raise
                     self.store.put(run,token,fence,stage,author,reply)
                 p.pair(stage)

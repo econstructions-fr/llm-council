@@ -18,7 +18,7 @@ class SocketWorkers:
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
             sock.settimeout(5)
             try:sock.connect(f'{self.directory}/{author}.sock')
-            except OSError:raise WorkerError('CAPABILITY_UNAVAILABLE') from None
+            except OSError:raise WorkerError('CAPABILITY_UNAVAILABLE',safe_to_retry=True) from None
             request=encoded({'context':context,'timeout':max(1,min(240,int(deadline-time.time())))})+b'\n'
             if len(request)>MAX_BYTES:raise WorkerError('INPUT_TOO_LARGE')
             sock.sendall(request);sock.setblocking(False)
@@ -33,5 +33,5 @@ class SocketWorkers:
                 if size>MAX_BYTES:raise WorkerError('OUTPUT_TOO_LARGE')
             try:reply=json.loads(b''.join(chunks))
             except (ValueError,UnicodeError):raise WorkerError('INVALID_WORKER_REPLY') from None
-            if 'error' in reply:raise WorkerError(reply['error'])
+            if 'error' in reply:raise WorkerError(reply['error'],safe_to_retry=reply.get('safe_to_retry') is True)
             return reply

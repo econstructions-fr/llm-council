@@ -35,4 +35,4 @@ class SyntheticWorkers:
         else:
             payload={'candidate_hash':c['candidate_hash'],'verdict':'VERIFY','reason':'Retention unresolved','integration_plan':'Separate implementation approval',
                      'acceptance':'Replay offline retries and resolve retention','rollback':'Keep previous release','decisions_needed':['Resolve retention conflict']}
-        return {'provider':author,'model':f'synthetic-{author}','cli_version':'fixture-1','payload':payload,'duration_ms':1,'usage':{},'session_fresh':True}
+        return {'provider':author,'model':f'synthetic-{author}','identity_evidence':'synthetic_fixture','cli_version':'fixture-1','payload':payload,'duration_ms':1,'usage':{},'session_fresh':True}

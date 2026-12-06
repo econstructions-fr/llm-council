@@ -150,11 +150,11 @@ class Store:
             db.execute('UPDATE runs SET calls=calls+1 WHERE id=?', (run,))
             self.event(db, run, author, 'inference_started', {'stage': stage, 'fence': fence})
 
-    def attempt_error(self, run, token, fence, stage, author, code):
+    def attempt_error(self, run, token, fence, stage, author, code, safe_to_retry=False):
         with self.db() as db:
             self.guard(db, run, token, fence)
             # Only known non-execution errors may be retried on explicit resume.
-            status = 'retryable' if code in ('WAITING_AUTH', 'WAITING_QUOTA', 'CAPABILITY_UNAVAILABLE') else 'started'
+            status = 'retryable' if safe_to_retry and code in ('WAITING_AUTH', 'WAITING_QUOTA', 'CAPABILITY_UNAVAILABLE') else 'started'
             db.execute('UPDATE attempts SET status=?,finished=? WHERE run=? AND stage=? AND author=?', (status,time.time(),run,stage,author))
             self.event(db, run, author, 'inference_error', {'stage':stage,'code':code})
 

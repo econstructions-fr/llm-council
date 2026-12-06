@@ -82,7 +82,7 @@ class Cases(unittest.TestCase):
         base=self.worker
         class Block:
             def call(self,author,c,*args,**kwargs):
-                if author=='claude':raise WorkerError('WAITING_AUTH')
+                if author=='claude':raise WorkerError('WAITING_AUTH',safe_to_retry=True)
                 return base.call(author,c,*args,**kwargs)
         result=Controller(self.store,Block()).execute(self.run,'alice');self.assertEqual(result['status'],'WAITING_AUTH')
         self.assertIsNotNone(self.store.artifact(self.run,'alice','independent','codex'))
@@ -90,7 +90,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.worker.calls.count(('codex','independent')),1)
         run2=self.store.create('alice',intake('quota'))
         class Quota:
-            def call(self,*args,**kwargs):raise WorkerError('WAITING_QUOTA')
+            def call(self,*args,**kwargs):raise WorkerError('WAITING_QUOTA',safe_to_retry=True)
         self.assertEqual(Controller(self.store,Quota()).execute(run2,'alice')['status'],'WAITING_QUOTA')
 
     def test_uncertain_call_never_blind_replay(self):

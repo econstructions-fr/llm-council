@@ -142,6 +142,7 @@ class Reply(Wire):
     provider: Literal['codex', 'claude']
     cli_version: str = Field(min_length=1)
     model: str = Field(min_length=1)
+    identity_evidence: Literal['provider_reported','requested_unverified','synthetic_fixture']
     payload: dict
     duration_ms: int = Field(ge=0)
     usage: dict = Field(default_factory=dict)
