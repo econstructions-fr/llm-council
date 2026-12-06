@@ -1,0 +1,11 @@
+[Unit]
+Description=Owner MCP local Agent Consilium gateway
+[Socket]
+ListenStream=/run/synoptic-runtime/consilium.sock
+SocketUser=1000
+SocketGroup=1000
+SocketMode=0600
+Accept=yes
+MaxConnections=8
+[Install]
+WantedBy=sockets.target
