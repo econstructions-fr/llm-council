@@ -62,6 +62,25 @@ class Cases(unittest.TestCase):
         with self.assertRaises(KeyError):self.store.artifact(self.run,'bob','snapshot','controller')
         other=self.store.create('bob',intake());self.assertNotEqual(other,self.run)
 
+    def test_incomplete_coverage_keeps_private_receipt_without_replay(self):
+        base=self.worker
+        class Incomplete:
+            def call(self,author,c,*args,**kwargs):
+                reply=base.call(author,c,*args,**kwargs)
+                if c['stage']=='coverage':
+                    all_ids=[q['final_id'] for q in c['questions']]
+                    assert c['required_final_ids']==all_ids
+                    reply['payload']['covered_ids']=all_ids[:1]
+                return reply
+        result=Controller(self.store,Incomplete()).execute(self.run,'alice')
+        self.assertEqual(result['status'],'PARTIAL')
+        self.assertIsNone(self.store.artifact(self.run,'alice','coverage','codex'))
+        receipt=self.store.artifact(self.run,'alice','receipt:coverage','codex')
+        self.assertEqual(receipt['payload']['covered_ids'],['F001'])
+        before=list(base.calls)
+        self.assertIn('uncertain inference',self.execute()['error'])
+        self.assertEqual(base.calls,before)
+
     def test_blind_barrier_and_no_cross_run(self):
         p=Protocol(self.store,self.run,'alice');token,fence=self.store.claim(self.run,'alice')
         c=p.context('independent','codex');reply=self.worker.call('codex',c,threading.Event(),time.time()+30)

@@ -1,7 +1,7 @@
 """Bounded synchronous controller; callable by CLI or one service worker."""
 import threading
 from pydantic import ValidationError
-from .models import digest
+from .models import digest, reject_secrets
 from .protocol import Protocol, AUTHORS
 from .store import Conflict
 
@@ -43,6 +43,10 @@ class Controller:
                     self.store.begin_attempt(run,token,fence,stage,author,p.intake['max_calls'],digest(context))
                     try:
                         reply=self.worker.call(author,context,revoked,deadline=self.store.read(run,owner)['deadline'])
+                        # Preserve completed provider output even if semantic validation rejects it.
+                        # The broker never exposes these private receipts as accepted phase input.
+                        reject_secrets(reply)
+                        self.store.put(run,token,fence,'receipt:'+stage,author,reply)
                         try:reply=p.validate(stage,author,reply)
                         except ValidationError:raise WorkerError('INVALID_WORKER_REPLY') from None
                     except WorkerError as e:
