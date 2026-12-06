@@ -26,6 +26,9 @@ class Cases(unittest.TestCase):
     def test_full_flow_coverage_disagreement_identity(self):
         result=self.execute();self.assertEqual(result['status'],'FINAL_CANDIDATE')
         self.assertEqual(len(result['candidate']['rows']),3)
+        self.assertIn('Design an event desk',result['candidate']['summary'])
+        self.assertEqual(set(result['candidate']['executive_summary']['author_summaries']),{'codex','claude'})
+        self.assertEqual(len(result['candidate']['executive_summary']['unresolved_questions']),2)
         self.assertEqual(result['candidate']['acceptance'],'AWAITING_DAVID')
         self.assertEqual(set(result['author_verdicts']),{'codex','claude'})
         self.assertEqual(result['coverage']['claude'],{'answers':3,'reviews':3,'questions':3})
