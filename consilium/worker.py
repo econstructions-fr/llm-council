@@ -33,7 +33,7 @@ def run(author, request, disconnected=lambda:False):
     if not executable.is_file():return {'error':'CAPABILITY_UNAVAILABLE','safe_to_retry':True}
     if not auth.is_file() or not config.is_file():return {'error':'WAITING_AUTH','safe_to_retry':True}
     settings=json.loads(config.read_text())
-    if set(settings)!={'model','auth_kind'} or settings['auth_kind']!='subscription' or not settings['model']:return {'error':'WAITING_AUTH','safe_to_retry':True}
+    if set(settings)!={'model','auth_kind','extra_usage_disabled'} or settings['auth_kind']!='subscription' or settings['extra_usage_disabled'] is not True or not settings['model']:return {'error':'WAITING_AUTH','safe_to_retry':True}
     credentials=json.loads(auth.read_text())
     if author=='codex' and (credentials.get('OPENAI_API_KEY') or not credentials.get('tokens')):return {'error':'WAITING_AUTH','safe_to_retry':True}
     if author=='claude' and not credentials.get('claudeAiOauth'):return {'error':'WAITING_AUTH','safe_to_retry':True}
@@ -49,12 +49,12 @@ def run(author, request, disconnected=lambda:False):
         if author=='codex':
             (Path(environment['CODEX_HOME'])/'auth.json').symlink_to(auth)
             command=[str(executable),'exec','--ephemeral','--skip-git-repo-check','--json','--sandbox','read-only','-m',model,
-                     '-c','approval_policy="never"','-c','features.shell_tool=false','-c','features.apply_patch=false',
+                     '-c','approval_policy="never"','-c','features.shell_tool=false','-c','web_search="disabled"','-c','agents.enabled=false',
                      '--output-schema',str(schema),'--output-last-message',str(result),'-']
         else:
             command=[str(executable),'-p','--output-format','json','--json-schema',schema.read_text(),'--tools','',
                      '--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--no-session-persistence','--model',model,
-                     '--max-turns','1','--setting-sources','','--permission-mode','dontAsk']
+                     '--max-turns','3','--setting-sources','','--permission-mode','dontAsk']
         with (work/'stdout').open('w+b') as out, (work/'stderr').open('w+b') as err:
             prompt=work/'input.json';prompt.write_bytes(encoded(context))
             with prompt.open('rb') as input_file:

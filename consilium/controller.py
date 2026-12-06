@@ -40,7 +40,7 @@ class Controller:
                     if p.get(stage,author):
                         continue
                     context=p.context(stage,author)
-                    self.store.begin_attempt(run,token,fence,stage,author,p.intake['max_calls'])
+                    self.store.begin_attempt(run,token,fence,stage,author,p.intake['max_calls'],digest(context))
                     try:
                         reply=self.worker.call(author,context,revoked,deadline=self.store.read(run,owner)['deadline'])
                         try:reply=p.validate(stage,author,reply)
@@ -84,7 +84,8 @@ class Controller:
         except (Conflict,ValueError) as e:
             # Never include untrusted model text or secrets in diagnostics.
             self.store.release(run,token,fence,'PARTIAL',str(e)[:160])
-            return {'run_id':run,'status':'PARTIAL','error':str(e)[:160]}
+            state=self.store.read(run,owner)['state']
+            return {'run_id':run,'status':state,'error':str(e)[:160]}
         except Exception:
             self.store.release(run,token,fence,'PARTIAL','CONTROLLER_ERROR')
             raise

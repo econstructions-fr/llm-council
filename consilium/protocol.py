@@ -113,6 +113,9 @@ class Protocol:
         reply=Reply.model_validate(reply).model_dump()
         if reply['provider'] != author or reply['model'].lower() in ('unknown','default',''):
             raise ValueError('actual provider/model identity required')
+        baseline=self.get('independent',author)
+        if stage!='independent' and baseline and any(reply[k]!=baseline[k] for k in ('model','cli_version','identity_evidence')):
+            raise ValueError('PROVIDER_IDENTITY_DRIFT')
         if reply['identity_evidence']=='requested_unverified':
             raise ValueError('MODEL_IDENTITY_UNVERIFIED')
         body=SCHEMAS[stage].model_validate(reply['payload']).model_dump()

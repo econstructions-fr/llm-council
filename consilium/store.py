@@ -134,7 +134,7 @@ class Store:
             self.guard(db, run, token, fence)
             db.execute('UPDATE runs SET expires=? WHERE id=?', (time.time()+180, run))
 
-    def begin_attempt(self, run, token, fence, stage, author, limit):
+    def begin_attempt(self, run, token, fence, stage, author, limit, input_hash=None):
         with self.db() as db:
             row = self.guard(db, run, token, fence)
             if row['deadline'] <= time.time():
@@ -148,7 +148,7 @@ class Store:
                 db.execute('DELETE FROM attempts WHERE run=? AND stage=? AND author=?', (run, stage, author))
             db.execute('INSERT INTO attempts VALUES(?,?,?,?,?,?,NULL)', (run, stage, author, fence, 'started', time.time()))
             db.execute('UPDATE runs SET calls=calls+1 WHERE id=?', (run,))
-            self.event(db, run, author, 'inference_started', {'stage': stage, 'fence': fence})
+            self.event(db, run, author, 'inference_started', {'stage': stage, 'fence': fence, 'input_hash':input_hash})
 
     def attempt_error(self, run, token, fence, stage, author, code, safe_to_retry=False):
         with self.db() as db:

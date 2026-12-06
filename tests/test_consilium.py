@@ -93,6 +93,21 @@ class Cases(unittest.TestCase):
             def call(self,*args,**kwargs):raise WorkerError('WAITING_QUOTA',safe_to_retry=True)
         self.assertEqual(Controller(self.store,Quota()).execute(run2,'alice')['status'],'WAITING_QUOTA')
 
+    def test_post_dispatch_auth_error_stays_uncertain(self):
+        class Uncertain:
+            def call(self,*args,**kwargs):raise WorkerError('WAITING_AUTH')
+        first=Controller(self.store,Uncertain()).execute(self.run,'alice')
+        self.assertEqual(first['status'],'WAITING_AUTH')
+        result=self.execute();self.assertEqual(result['status'],'PARTIAL')
+        self.assertIn('uncertain inference',result['error']);self.assertEqual(self.worker.calls,[])
+
+    def test_identity_metadata_and_phase_drift_rejected(self):
+        self.execute();p=Protocol(self.store,self.run,'alice')
+        reply=p.get('answers','codex');reply['model']='different-model'
+        with self.assertRaisesRegex(ValueError,'IDENTITY_DRIFT'):p.validate('answers','codex',reply)
+        reply=p.get('independent','claude');reply['identity_evidence']='requested_unverified'
+        with self.assertRaisesRegex(ValueError,'IDENTITY_UNVERIFIED'):p.validate('independent','claude',reply)
+
     def test_uncertain_call_never_blind_replay(self):
         token,fence=self.store.claim(self.run,'alice')
         self.store.begin_attempt(self.run,token,fence,'independent','codex',24)
