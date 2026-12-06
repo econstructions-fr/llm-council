@@ -11,7 +11,8 @@ release=$root/releases/$sha
 [[ ! -e $release ]] || { echo 'release already exists; inspect before retry'; exit 4; }
 getent group consilium-egress >/dev/null || groupadd --system consilium-egress
 for name in consilium consilium-codex consilium-claude consilium-egress; do
-  id "$name" >/dev/null 2>&1 || useradd --system --create-home --home-dir "/var/lib/$name" --shell /usr/sbin/nologin "$name"
+  getent group "$name" >/dev/null || groupadd --system "$name"
+  id "$name" >/dev/null 2>&1 || useradd --system -g "$name" --create-home --home-dir "/var/lib/$name" --shell /usr/sbin/nologin "$name"
 done
 # Only the dedicated workers may reach the constrained egress socket.
 usermod -a -G consilium-egress consilium-codex
