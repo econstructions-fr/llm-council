@@ -20,6 +20,8 @@ usermod -a -G consilium-egress consilium-claude
 install -d -m 700 -o consilium -g consilium /var/lib/agent-consilium
 install -d -m 700 -o consilium-codex -g consilium-codex /var/lib/consilium-codex
 install -d -m 700 -o consilium-claude -g consilium-claude /var/lib/consilium-claude
+install -d -m 700 -o consilium-codex -g consilium-codex /var/lib/consilium-codex/.codex
+install -d -m 700 -o consilium-claude -g consilium-claude /var/lib/consilium-claude/.claude
 install -d -m 755 "$root" "$root/releases" "$root/vendor" "$release"
 cp -a "$source_root"/. "$release"/
 python3 -m venv "$release/venv"
