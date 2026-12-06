@@ -1,3 +1,9 @@
+## Agent Consilium entry
+
+For `Agent Consilium: <task>`, follow the current operational route and private intake contract. Use the existing run ID for resume; verify worker readiness and origin delivery. Discussion is not authorization to implement its result. Do not use the historical OpenRouter path as a subscription fallback. See `ops/README.md`.
+
+---
+
 # CLAUDE.md - Technical Notes for LLM Council
 
 This file contains technical details, architectural decisions, and important implementation notes for future development sessions.

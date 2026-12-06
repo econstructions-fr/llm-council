@@ -1,0 +1,24 @@
+[Unit]
+Description=Agent Consilium restricted provider egress
+After=network-online.target
+[Service]
+User=consilium-egress
+Group=consilium-egress
+WorkingDirectory=/opt/agent-consilium/current
+ExecStart=/opt/agent-consilium/current/venv/bin/python -m consilium.egress
+RuntimeDirectory=consilium-egress
+RuntimeDirectoryMode=0750
+UMask=0007
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=/var/lib /var/backups /srv /root /run/agent-consilium /opt/synoptic-runtime
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=96M
+CPUQuota=20%
+TasksMax=24
+LimitCORE=0
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target

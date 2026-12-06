@@ -1,201 +1,100 @@
-import { useState, useEffect } from 'react';
-import Sidebar from './components/Sidebar';
-import ChatInterface from './components/ChatInterface';
-import { api } from './api';
+import { useEffect, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import './App.css';
 
-function App() {
-  const [conversations, setConversations] = useState([]);
-  const [currentConversationId, setCurrentConversationId] = useState(null);
-  const [currentConversation, setCurrentConversation] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+async function api(path, body) {
+  const response = await fetch(`/api/${path}`, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Consilium-Client': '1' }, body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Request failed');
+  return data;
+}
+const text = (value) => typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 
-  // Load conversations on mount
-  useEffect(() => {
-    loadConversations();
-  }, []);
-
-  // Load conversation details when selected
-  useEffect(() => {
-    if (currentConversationId) {
-      loadConversation(currentConversationId);
-    }
-  }, [currentConversationId]);
-
-  const loadConversations = async () => {
-    try {
-      const convs = await api.listConversations();
-      setConversations(convs);
-    } catch (error) {
-      console.error('Failed to load conversations:', error);
-    }
-  };
-
-  const loadConversation = async (id) => {
-    try {
-      const conv = await api.getConversation(id);
-      setCurrentConversation(conv);
-    } catch (error) {
-      console.error('Failed to load conversation:', error);
-    }
-  };
-
-  const handleNewConversation = async () => {
-    try {
-      const newConv = await api.createConversation();
-      setConversations([
-        { id: newConv.id, created_at: newConv.created_at, message_count: 0 },
-        ...conversations,
-      ]);
-      setCurrentConversationId(newConv.id);
-    } catch (error) {
-      console.error('Failed to create conversation:', error);
-    }
-  };
-
-  const handleSelectConversation = (id) => {
-    setCurrentConversationId(id);
-  };
-
-  const handleSendMessage = async (content) => {
-    if (!currentConversationId) return;
-
-    setIsLoading(true);
-    try {
-      // Optimistically add user message to UI
-      const userMessage = { role: 'user', content };
-      setCurrentConversation((prev) => ({
-        ...prev,
-        messages: [...prev.messages, userMessage],
-      }));
-
-      // Create a partial assistant message that will be updated progressively
-      const assistantMessage = {
-        role: 'assistant',
-        stage1: null,
-        stage2: null,
-        stage3: null,
-        metadata: null,
-        loading: {
-          stage1: false,
-          stage2: false,
-          stage3: false,
-        },
-      };
-
-      // Add the partial assistant message
-      setCurrentConversation((prev) => ({
-        ...prev,
-        messages: [...prev.messages, assistantMessage],
-      }));
-
-      // Send message with streaming
-      await api.sendMessageStream(currentConversationId, content, (eventType, event) => {
-        switch (eventType) {
-          case 'stage1_start':
-            setCurrentConversation((prev) => {
-              const messages = [...prev.messages];
-              const lastMsg = messages[messages.length - 1];
-              lastMsg.loading.stage1 = true;
-              return { ...prev, messages };
-            });
-            break;
-
-          case 'stage1_complete':
-            setCurrentConversation((prev) => {
-              const messages = [...prev.messages];
-              const lastMsg = messages[messages.length - 1];
-              lastMsg.stage1 = event.data;
-              lastMsg.loading.stage1 = false;
-              return { ...prev, messages };
-            });
-            break;
-
-          case 'stage2_start':
-            setCurrentConversation((prev) => {
-              const messages = [...prev.messages];
-              const lastMsg = messages[messages.length - 1];
-              lastMsg.loading.stage2 = true;
-              return { ...prev, messages };
-            });
-            break;
-
-          case 'stage2_complete':
-            setCurrentConversation((prev) => {
-              const messages = [...prev.messages];
-              const lastMsg = messages[messages.length - 1];
-              lastMsg.stage2 = event.data;
-              lastMsg.metadata = event.metadata;
-              lastMsg.loading.stage2 = false;
-              return { ...prev, messages };
-            });
-            break;
-
-          case 'stage3_start':
-            setCurrentConversation((prev) => {
-              const messages = [...prev.messages];
-              const lastMsg = messages[messages.length - 1];
-              lastMsg.loading.stage3 = true;
-              return { ...prev, messages };
-            });
-            break;
-
-          case 'stage3_complete':
-            setCurrentConversation((prev) => {
-              const messages = [...prev.messages];
-              const lastMsg = messages[messages.length - 1];
-              lastMsg.stage3 = event.data;
-              lastMsg.loading.stage3 = false;
-              return { ...prev, messages };
-            });
-            break;
-
-          case 'title_complete':
-            // Reload conversations to get updated title
-            loadConversations();
-            break;
-
-          case 'complete':
-            // Stream complete, reload conversations list
-            loadConversations();
-            setIsLoading(false);
-            break;
-
-          case 'error':
-            console.error('Stream error:', event.message);
-            setIsLoading(false);
-            break;
-
-          default:
-            console.log('Unknown event type:', eventType);
-        }
-      });
-    } catch (error) {
-      console.error('Failed to send message:', error);
-      // Remove optimistic messages on error
-      setCurrentConversation((prev) => ({
-        ...prev,
-        messages: prev.messages.slice(0, -2),
-      }));
-      setIsLoading(false);
-    }
-  };
-
-  return (
-    <div className="app">
-      <Sidebar
-        conversations={conversations}
-        currentConversationId={currentConversationId}
-        onSelectConversation={handleSelectConversation}
-        onNewConversation={handleNewConversation}
-      />
-      <ChatInterface
-        conversation={currentConversation}
-        onSendMessage={handleSendMessage}
-        isLoading={isLoading}
-      />
-    </div>
-  );
+function Result({ result }) {
+  return <section>
+    <h2>Candidate · awaiting your acceptance</h2>
+    <p>{result.candidate.summary}</p>
+    <p>{result.delivery} · {result.candidate.cycle} · {result.candidate.mode}</p>
+    <button onClick={() => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a'); a.href = url; a.download = `consilium-${result.run_id}.json`; a.click(); URL.revokeObjectURL(url);
+    }}>Download result</button>
+    {result.candidate.rows.map(row => <article key={row.question.final_id}>
+      <h3>{row.question.final_id} · {row.question.text}</h3>
+      <p className="badge">{row.disposition}</p>
+      <details><summary>Question provenance and merge reasons</summary><pre>{text(row.question)}</pre></details>
+      <div className="columns">{Object.entries(row.answers).map(([author, answer]) => <section key={author}>
+        <h4>{author} · {answer.tag}</h4><ReactMarkdown>{answer.text}</ReactMarkdown>
+        <p>Evidence: {answer.refs.join(', ') || 'No sources'} · {answer.verification_state}</p>
+        <p>Assumptions: {answer.assumptions.join('; ')}</p>
+        <h4>Reciprocal review · {row.reviews[author].verdict}</h4>
+        <p>{row.reviews[author].reason}</p><p>{row.reviews[author].amendment}</p>
+      </section>)}</div>
+    </article>)}
+    <h3>Independent final verdicts</h3>
+    <div className="columns">{Object.entries(result.author_verdicts).map(([author, verdict]) => <article key={author}>
+      <h4>{author} · {verdict.verdict}</h4><p>{verdict.reason}</p>
+      <p>Integration: {verdict.integration_plan}</p><p>Acceptance: {verdict.acceptance}</p><p>Rollback: {verdict.rollback}</p>
+      <p>Decisions: {verdict.decisions_needed.join('; ') || 'None requested'}</p>
+    </article>)}</div>
+    <details><summary>Coverage, identities, sources and hashes</summary><pre>{text({ coverage: result.coverage, identities: result.identities, sources: result.candidate.source_manifest, intake_hash: result.intake_hash, prompt_hash: result.prompt_hash, source_hash: result.source_hash })}</pre></details>
+  </section>;
 }
 
-export default App;
+export default function App() {
+  const [runs, setRuns] = useState([]), [selected, setSelected] = useState(null), [run, setRun] = useState(null);
+  const [result, setResult] = useState(null), [prompt, setPrompt] = useState(''), [error, setError] = useState('');
+  const [mode, setMode] = useState('full'), [profile, setProfile] = useState('general'), [observed, setObserved] = useState(null);
+  async function refresh(id) {
+    setRuns(await api('runs'));
+    if (id) {
+      const current = await api(`runs/${id}`); setRun(current); setObserved(new Date().toLocaleTimeString());
+      if (current.state === 'READY') setResult(await api(`runs/${id}/result`));
+      else setResult(null);
+    }
+  }
+  useEffect(() => {
+    let mounted = true;
+    async function update() { try { if (mounted) await refresh(selected); } catch (e) { if (mounted) setError(e.message); } }
+    update();
+    // Poll only an active selected run; terminal and disconnected clients create no watcher.
+    const timer = setInterval(() => { if (!run || !['READY', 'CANCELLED', 'PARTIAL', 'WAITING_AUTH', 'WAITING_QUOTA', 'PAUSED'].includes(run.state)) update(); }, 3000);
+    return () => { mounted = false; clearInterval(timer); };
+  // Refresh uses only this effect's selected run and state snapshot.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, run?.state]);
+  async function start(e) {
+    e.preventDefault(); setError('');
+    try {
+      const created = await api('runs', { request_id: crypto.randomUUID(), prompt, goal: prompt,
+        scope: 'Discussion of the supplied brief', exclusions: 'No target implementation, paid services or expanded access',
+        deliverables: 'Questions, independent answers, reciprocal reviews, candidate and two verdicts',
+        constraints: 'Preserve dissent; do not infer acceptance', criteria: 'Complete coverage and cited evidence',
+        mode, profile, sources: [], origin: { client: 'panel', conversation_ref: 'private-panel', delivery_capability: 'pull' } });
+      setSelected(created.run_id); await refresh(created.run_id);
+    } catch (e) { setError(e.message); }
+  }
+  async function action(name) { try { await api(`runs/${selected}/${name}`, {}); await refresh(selected); } catch (e) { setError(e.message); } }
+  return <div className="consilium">
+    <aside><h1>Agent Consilium</h1><p>Independent answers. Visible dissent.</p>
+      <button onClick={() => { setSelected(null); setRun(null); setResult(null); }}>New discussion</button>
+      <button onClick={() => refresh(selected).catch(e => setError(e.message))}>Refresh</button>
+      <nav aria-label="Runs">{runs.map(item => <button key={item.id} className={selected === item.id ? 'selected' : ''} onClick={() => { setResult(null); setSelected(item.id); }}>{item.id.slice(0, 8)} · {item.state}</button>)}</nav>
+    </aside>
+    <main>{error && <p role="alert">{error}</p>}
+      {!selected ? <form onSubmit={start}><h2>Start a discussion</h2>
+        <label>Brief<textarea required value={prompt} onChange={e => setPrompt(e.target.value)} rows="9" maxLength="32000" /></label>
+        <div className="columns"><label>Mode<select value={mode} onChange={e => setMode(e.target.value)}>{['full', 'review', 'research', 'specification'].map(x => <option key={x}>{x}</option>)}</select></label>
+          <label>Profile<select value={profile} onChange={e => setProfile(e.target.value)}>{['general', 'crm', 'ui', 'integration', 'architecture', 'process'].map(x => <option key={x}>{x}</option>)}</select></label></div>
+        <p>All modes preserve the full verification protocol. Discussion does not authorize implementation.</p><button disabled={!prompt.trim()}>Start Consilium</button>
+      </form> : run && <><h2>{run.state}</h2><p>Phase: {run.checkpoint} · {run.calls}/{run.intake.max_calls} calls · observed {observed}</p>
+        {run.error && <p role="status">{run.error} · checkpoint saved</p>}
+        <div className="actions">{!['READY', 'CANCELLED'].includes(run.state) && <><button onClick={() => action('cancel')}>Cancel</button><button onClick={() => action('pause')}>Pause</button><button onClick={() => action('resume')}>Resume</button></>}</div>
+        <details><summary>Brief and source baseline</summary><pre>{text(run.intake)}</pre></details>
+        {!result && <p>Sealed drafts are withheld until the final result is ready.</p>}
+        {result && <Result result={result} />}</>}
+    </main>
+  </div>;
+}

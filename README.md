@@ -1,3 +1,13 @@
+# Agent Consilium
+
+A deterministic independent-proposal, question reconciliation, reciprocal-review and two-verdict protocol using official Codex and Claude CLIs. Private state, strict barriers, owner socket access, bounded inference, cancellation, recovery and a durable delivery outbox. No API billing fallback.
+
+Start with [the operations guide](ops/README.md). Controller health is distinct from worker authentication and a completed real council. [New-code license scope](LICENSE-CONSILIUM) is separate from historical upstream files.
+
+---
+
+## Historical upstream README
+
 # LLM Council
 
 ![llmcouncil](header.jpg)

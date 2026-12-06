@@ -1,0 +1,111 @@
+"""Socket-activated provider, own UID/home, fresh session and no tools."""
+import json
+import os
+from pathlib import Path
+import select
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from .models import encoded
+
+MAX_BYTES=2*1024*1024
+
+
+def clean_env(home):
+    return {'HOME':str(home),'PATH':'/usr/bin:/bin','LANG':'C.UTF-8',
+            'CODEX_HOME':str(home/'.codex'),'CLAUDE_CONFIG_DIR':str(home/'.claude'),
+            'DISABLE_AUTOUPDATER':'1','CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1'}
+
+
+def parse_json(raw):
+    raw=raw.strip()
+    if raw.startswith('```'):raw='\n'.join(raw.splitlines()[1:-1])
+    return json.loads(raw)
+
+
+def run(author, request, disconnected=lambda:False):
+    home=Path.home();executable=Path('/opt/agent-consilium/vendor')/author
+    config=home/'worker.json'
+    auth=home/('.codex/auth.json' if author=='codex' else '.claude/.credentials.json')
+    if not executable.is_file():return {'error':'CAPABILITY_UNAVAILABLE'}
+    if not auth.is_file() or not config.is_file():return {'error':'WAITING_AUTH'}
+    settings=json.loads(config.read_text())
+    if set(settings)!={'model','auth_kind'} or settings['auth_kind']!='subscription' or not settings['model']:return {'error':'WAITING_AUTH'}
+    credentials=json.loads(auth.read_text())
+    if author=='codex' and (credentials.get('OPENAI_API_KEY') or not credentials.get('tokens')):return {'error':'WAITING_AUTH'}
+    if author=='claude' and not credentials.get('claudeAiOauth'):return {'error':'WAITING_AUTH'}
+    model=settings['model'];context=request['context'];timeout=min(240,max(1,int(request['timeout'])))
+    environment=clean_env(home);started=time.monotonic()
+    from .egress import bridge
+    proxy,proxy_url=bridge()
+    for key in ('HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy'):environment[key]=proxy_url
+    environment['NO_PROXY']='';environment['no_proxy']=''
+    with tempfile.TemporaryDirectory(prefix='call-') as temp:
+        work=Path(temp);schema=work/'schema.json';schema.write_bytes(encoded(context['response_schema']));result=work/'result.json'
+        environment['CODEX_HOME']=str(work/'codex-home');Path(environment['CODEX_HOME']).mkdir(mode=0o700)
+        if author=='codex':
+            (Path(environment['CODEX_HOME'])/'auth.json').symlink_to(auth)
+            command=[str(executable),'exec','--ephemeral','--skip-git-repo-check','--json','--sandbox','read-only','-m',model,
+                     '-c','approval_policy="never"','-c','features.shell_tool=false','-c','features.apply_patch=false',
+                     '--output-schema',str(schema),'--output-last-message',str(result),'-']
+        else:
+            command=[str(executable),'-p','--output-format','json','--json-schema',schema.read_text(),'--tools','',
+                     '--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--no-session-persistence','--model',model,
+                     '--max-turns','1','--setting-sources','','--permission-mode','dontAsk']
+        with (work/'stdout').open('w+b') as out, (work/'stderr').open('w+b') as err:
+            process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=out,stderr=err,cwd=work,env=environment,start_new_session=True)
+            process.stdin.write(encoded(context));process.stdin.close();code=None
+            while process.poll() is None:
+                gone=disconnected()
+                if gone or time.monotonic()-started>timeout:
+                    os.killpg(process.pid,signal.SIGTERM)
+                    try:process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:os.killpg(process.pid,signal.SIGKILL);process.wait()
+                    code='CANCELLED' if gone else 'UNCERTAIN_TIMEOUT';break
+                if out.tell()>MAX_BYTES or err.tell()>MAX_BYTES:
+                    os.killpg(process.pid,signal.SIGKILL);process.wait();code='OUTPUT_TOO_LARGE';break
+                time.sleep(0.1)
+            if code:return {'error':code}
+            out.seek(0);err.seek(0);stdout=out.read(MAX_BYTES).decode(errors='replace');stderr=err.read(MAX_BYTES).decode(errors='replace')
+            if process.returncode:
+                message=(stdout+stderr).lower()
+                if any(x in message for x in ('usage limit','rate limit','quota','usage_limit')):return {'error':'WAITING_QUOTA'}
+                if any(x in message for x in ('not logged','authentication','unauthorized','login required')):return {'error':'WAITING_AUTH'}
+                return {'error':'CLI_FAILED_UNCERTAIN'}
+            try:
+                if author=='codex':
+                    payload=parse_json(result.read_text());usage={}
+                    for line in stdout.splitlines():
+                        event=json.loads(line)
+                        if event.get('type')=='turn.completed':usage=event.get('usage',{})
+                else:
+                    event=json.loads(stdout)
+                    if event.get('is_error'):return {'error':'CLI_FAILED_UNCERTAIN'}
+                    payload=event.get('structured_output')
+                    if payload is None:payload=parse_json(event['result'])
+                    used=list(event.get('modelUsage',{}))
+                    if used and model not in used:return {'error':'MODEL_IDENTITY_MISMATCH'}
+                    usage=event.get('usage',{})
+                version=subprocess.run([str(executable),'--version'],capture_output=True,timeout=10,env=environment,text=True,check=True).stdout.strip()
+            except (ValueError,KeyError,OSError,subprocess.SubprocessError):return {'error':'INVALID_WORKER_REPLY'}
+            return {'provider':author,'model':model,'cli_version':version,'payload':payload,'duration_ms':int((time.monotonic()-started)*1000),'usage':usage,'session_fresh':True}
+
+
+def main():
+    peer=socket.socket(fileno=os.dup(0))
+    def disconnected():
+        return bool(select.select([peer],[],[],0)[0]) and peer.recv(1,socket.MSG_PEEK)==b''
+    try:
+        raw=sys.stdin.buffer.readline(MAX_BYTES+1)
+        if not raw.endswith(b'\n') or len(raw)>MAX_BYTES:raise ValueError()
+        request=json.loads(raw)
+        if set(request)!={'context','timeout'}:raise ValueError()
+        reply=run(sys.argv[1],request,disconnected)
+    except Exception:reply={'error':'WORKER_PROTOCOL_ERROR'}
+    sys.stdout.buffer.write(encoded(reply));sys.stdout.buffer.flush()
+
+
+if __name__=='__main__':main()
