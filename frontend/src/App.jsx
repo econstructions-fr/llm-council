@@ -16,7 +16,7 @@ function Result({ result }) {
   return <section>
     <h2>Candidate · awaiting your acceptance</h2>
     <p>{result.candidate.summary}</p>
-    <div className="columns">{Object.entries(result.candidate.executive_summary.author_summaries).map(([author, summary]) => <section key={author}><h3>{author} · proposal summary</h3><ReactMarkdown>{summary}</ReactMarkdown></section>)}</div>
+    <div className="columns">{Object.entries(result.candidate.executive_summary?.author_summaries || {}).map(([author, summary]) => <section key={author}><h3>{author} · proposal summary</h3><ReactMarkdown>{summary}</ReactMarkdown></section>)}</div>
     <p>{result.delivery} · {result.candidate.cycle} · {result.candidate.mode}</p>
     <button onClick={() => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
