@@ -174,8 +174,12 @@ class Protocol:
             disposition='VERIFY' if uncertain or 'VERIFY' in verdicts else 'DISCUSS' if 'DISCUSS' in verdicts or len(verdicts)>1 else 'COMPATIBLE'
             rows.append({'question':q,'answers':aa,'reviews':rr,'disposition':disposition,
                          'accepted_wording':aa if disposition=='COMPATIBLE' else None})
-        return {'summary':'Candidate only; compatible proposals are preserved side by side. Disagreements remain explicit.',
-                'rows':rows,'coverage_objections':{a:self.payload('coverage',a)['objections'] for a in AUTHORS},
+        compatible=[row['question']['final_id'] for row in rows if row['disposition']=='COMPATIBLE']
+        unresolved=[row['question']['final_id'] for row in rows if row['disposition']!='COMPATIBLE']
+        executive={'goal':self.intake['goal'],'author_summaries':{a:self.payload('independent',a)['summary'] for a in AUTHORS},
+                   'compatible_questions':compatible,'unresolved_questions':unresolved}
+        return {'summary':f"{self.intake['goal']}: {len(rows)} final questions; {len(compatible)} compatible, {len(unresolved)} unresolved. Candidate awaiting operator acceptance.",
+                'executive_summary':executive,'rows':rows,'coverage_objections':{a:self.payload('coverage',a)['objections'] for a in AUTHORS},
                 'mode':self.intake['mode'],'cycle':'P0–P7 abbreviated review: P5 discrepancy check only, no debate rounds' if self.intake['mode']=='review' else 'P0–P7 full protocol',
                 'acceptance':'AWAITING_DAVID','source_manifest':self.intake['sources'],
                 'limitations':['Source citations are traceability, not independent fact verification.','Discussion does not authorize implementation.']}
