@@ -16,6 +16,7 @@ function Result({ result }) {
   return <section>
     <h2>Candidate · awaiting your acceptance</h2>
     <p>{result.candidate.summary}</p>
+    {result.candidate.synthesis_notice && <p>{result.candidate.synthesis_notice}</p>}
     <div className="columns">{Object.entries(result.candidate.executive_summary?.author_summaries || {}).map(([author, summary]) => <section key={author}><h3>{author} · proposal summary</h3><ReactMarkdown>{summary}</ReactMarkdown></section>)}</div>
     <p>{result.delivery} · {result.candidate.cycle} · {result.candidate.mode}</p>
     <button onClick={() => {
@@ -26,13 +27,16 @@ function Result({ result }) {
       <h3>{row.question.final_id} · {row.question.text}</h3>
       <p className="badge">{row.disposition}</p>
       <details><summary>Question provenance and merge reasons</summary><pre>{text(row.question)}</pre></details>
-      <div className="columns">{Object.entries(row.answers).map(([author, answer]) => <section key={author}>
-        <h4>{author} · {answer.tag}</h4><ReactMarkdown>{answer.text}</ReactMarkdown>
+      <div className="columns">{Object.entries(row.answers).map(([author, answer]) => {
+        const reviewer = author === 'codex' ? 'claude' : 'codex';
+        const review = row.reviews[reviewer];
+        return <section key={author}>
+        <h4>{author} · original answer · {answer.tag}</h4><ReactMarkdown>{answer.text}</ReactMarkdown>
         <p>Evidence: {answer.refs.join(', ') || 'No sources'} · {answer.verification_state}</p>
         <p>Assumptions: {answer.assumptions.join('; ')}</p>
-        <h4>Reciprocal review · {row.reviews[author].verdict}</h4>
-        <p>{row.reviews[author].reason}</p><p>{row.reviews[author].amendment}</p>
-      </section>)}</div>
+        <h4>Review by {reviewer} · {review.verdict}</h4>
+        <p>{review.reason}</p>{review.amendment && <p>Proposed amendment, awaiting approval: {review.amendment}</p>}
+      </section>})}</div>
     </article>)}
     <h3>Independent final verdicts</h3>
     <div className="columns">{Object.entries(result.author_verdicts).map(([author, verdict]) => <article key={author}>

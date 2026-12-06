@@ -44,6 +44,29 @@ class Cases(unittest.TestCase):
                 self.assertNotIn('preliminary_answer',json.dumps(c))
         row=self.store.read(self.run,'alice');self.assertEqual(row['state'],'READY');self.assertIsNone(row['outbox'][0]['acknowledged'])
 
+    def test_synthesis_does_not_restore_original_over_review_amendments(self):
+        result=self.execute()
+        for row in result['candidate']['rows']:
+            self.assertIsNone(row['accepted_wording'])
+            for author,review in row['reviews'].items():
+                if review['amendment'].strip():
+                    self.assertEqual(row['proposed_amendments'][author]['text'],review['amendment'])
+                    self.assertNotEqual(row['disposition'],'COMPATIBLE')
+
+    def test_resynthesis_child_reuses_research_and_requests_only_new_verdicts(self):
+        from consilium.derive import resynthesize
+        self.execute();before=self.store.read(self.run,'alice')
+        child=resynthesize(self.store,self.run,'alice','resynthesis')
+        self.assertEqual(resynthesize(self.store,self.run,'alice','resynthesis'),child)
+        worker=SyntheticWorkers();result=Controller(self.store,worker).execute(child,'alice')
+        self.assertEqual(result['status'],'FINAL_CANDIDATE')
+        self.assertEqual(worker.calls,[('codex','verdict'),('claude','verdict')])
+        self.assertEqual(self.store.read(child,'alice')['calls'],2)
+        self.assertEqual(self.store.read(self.run,'alice')['artifacts'],before['artifacts'])
+        self.assertEqual(self.store.artifact(child,'alice','answers','codex'),self.store.artifact(self.run,'alice','answers','codex'))
+        self.assertEqual(result['candidate']['prior_final_feedback']['parent_run'],self.run)
+        with self.assertRaises(KeyError):resynthesize(self.store,self.run,'bob','forbidden')
+
     def test_review_cycle_is_explicitly_shortened(self):
         i=intake('short-review');i.mode='review';run=self.store.create('alice',i)
         worker=SyntheticWorkers();result=Controller(self.store,worker).execute(run,'alice')

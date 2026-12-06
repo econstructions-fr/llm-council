@@ -10,11 +10,15 @@ def main():
     parser=argparse.ArgumentParser(prog='consilium');parser.add_argument('--db',default='data/consilium.sqlite');parser.add_argument('--owner',default='local-owner')
     sub=parser.add_subparsers(dest='command',required=True);sub.add_parser('list');sub.add_parser('start').add_argument('intake');sub.add_parser('create').add_argument('intake')
     for name in ('status','cancel','pause','resume','result'):sub.add_parser(name).add_argument('run')
+    derived=sub.add_parser('resynthesize');derived.add_argument('parent');derived.add_argument('request_id')
     args=parser.parse_args();store=Store(args.db)
     if args.command in ('create','start'):
         with open(args.intake) as f:intake=Intake.model_validate(json.load(f))
         run=store.create(args.owner,intake);state=store.read(run,args.owner)['state']
         result=Controller(store,SocketWorkers()).execute(run,args.owner) if args.command=='start' and state=='CREATED' else {'run_id':run,'state':state}
+    elif args.command=='resynthesize':
+        from .derive import resynthesize
+        result={'run_id':resynthesize(store,args.parent,args.owner,args.request_id)}
     elif args.command=='list':result=store.list(args.owner)
     elif args.command=='status':result=store.read(args.run,args.owner)
     elif args.command in ('cancel','pause'):

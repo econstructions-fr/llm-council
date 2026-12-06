@@ -52,6 +52,10 @@ The durable outbox binds completion to the original client/conversation and resu
 
 ## Backup, restore and rollback
 
+Synthesis preserves original answers as historical proposals and displays each latest review amendment separately with reviewer, target author and hash. An amended row cannot be labelled compatible, and `accepted_wording` remains null before operator acceptance. Compatible proposals do not approve their policy assumptions. Late objections remain in reviews and final verdicts.
+
+For a finalized candidate requiring a controller-only synthesis repair, the owner CLI supports `resynthesize <parent_run> <new_request_id>`, followed by explicit resume of the returned child. It clones the immutable intake, records contamination/reuse provenance, validates and copies sealed pre-synthesis research with exact hashes, retains the parent's final objections and requests two new verdicts on the new candidate hash. It does not claim a new blind pass, mutate its parent or replay research. This fixed local operation is not an arbitrary artifact-import API.
+
 COMPLEMENTARY reviews may explain the useful addition in `reason` without a replacement in `amendment`: compatible synthesis retains both original answers. DISCUSS still requires an exact proposed amendment. This distinction avoids inventing disagreement or forcing edits merely to satisfy the wire contract.
 
 Explicit resume revalidates an existing completed private receipt before considering a new dispatch. If it passes the current validator, only the accepted artifact is committed; if it fails, the run stops again without inference. This permits an audited validator repair to recover completed work. Missing receipts remain uncertain and cannot be replayed. OPEN/NONE explanations belong in answer text; they need not invent assumptions. A minimum explanatory length is only a syntactic guard, not semantic or factual verification.

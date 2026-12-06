@@ -175,17 +175,27 @@ class Protocol:
             verdicts={r['verdict'] for r in rr.values()}
             uncertain=any(x['tag'] in ('VERIFY','OPEN','NONE') for x in aa.values())
             disposition='VERIFY' if uncertain or 'VERIFY' in verdicts else 'DISCUSS' if 'DISCUSS' in verdicts or len(verdicts)>1 else 'COMPATIBLE'
+            amendments={a:{'target_author':other(a),'target_hash':r['target_hash'],'text':r['amendment']}
+                        for a,r in rr.items() if r['amendment'].strip()}
+            if amendments and disposition=='COMPATIBLE':disposition='DISCUSS'
             rows.append({'question':q,'answers':aa,'reviews':rr,'disposition':disposition,
-                         'accepted_wording':aa if disposition=='COMPATIBLE' else None})
+                         'accepted_wording':None,
+                         'compatible_proposals':aa if disposition=='COMPATIBLE' else None,
+                         'proposed_amendments':amendments})
         compatible=[row['question']['final_id'] for row in rows if row['disposition']=='COMPATIBLE']
         unresolved=[row['question']['final_id'] for row in rows if row['disposition']!='COMPATIBLE']
         executive={'goal':self.intake['goal'],'author_summaries':{a:self.payload('independent',a)['summary'] for a in AUTHORS},
                    'compatible_questions':compatible,'unresolved_questions':unresolved}
+        feedback=self.get('parent_feedback')
         return {'summary':f"{self.intake['goal']}: {len(rows)} final questions; {len(compatible)} compatible, {len(unresolved)} unresolved. Candidate awaiting operator acceptance.",
                 'executive_summary':executive,'rows':rows,'coverage_objections':{a:self.payload('coverage',a)['objections'] for a in AUTHORS},
                 'mode':self.intake['mode'],'cycle':'P0–P7 abbreviated review: P5 discrepancy check only, no debate rounds' if self.intake['mode']=='review' else 'P0–P7 full protocol',
                 'acceptance':'AWAITING_DAVID','source_manifest':self.intake['sources'],
-                'limitations':['Source citations are traceability, not independent fact verification.','Discussion does not authorize implementation.']}
+                'synthesis_notice':'Original answers are historical proposals. Review amendments are separate authored proposals, never silently dropped or auto-approved. Compatibility does not approve policy, resolve assumptions or constitute acceptance.',
+                'prior_final_feedback':feedback,
+                'late_final_objections':{a:v['decisions_needed'] for a,v in feedback['author_verdicts'].items()} if feedback else {},
+                'limitations':['Source citations are traceability, not independent fact verification.','Discussion does not authorize implementation.',
+                               'Model-authored process claims are unverified; controller events and CLI receipts provide execution evidence separately.']}
 
     def result(self):
         candidate=self.get('candidate')
