@@ -100,7 +100,7 @@ export default function App() {
         <label>Brief<textarea required value={prompt} onChange={e => setPrompt(e.target.value)} rows="9" maxLength="32000" /></label>
         <div className="columns"><label>Mode<select value={mode} onChange={e => setMode(e.target.value)}>{['full', 'review', 'research', 'specification'].map(x => <option key={x}>{x}</option>)}</select></label>
           <label>Profile<select value={profile} onChange={e => setProfile(e.target.value)}>{['general', 'crm', 'ui', 'integration', 'architecture', 'process'].map(x => <option key={x}>{x}</option>)}</select></label></div>
-        <p>All modes preserve the full verification protocol. Discussion does not authorize implementation.</p><button disabled={!prompt.trim()}>Start Consilium</button>
+        <p>Review mode skips debate rounds; complete question coverage, reciprocal review and both verdicts remain required. Discussion does not authorize implementation.</p><button disabled={!prompt.trim()}>Start Consilium</button>
       </form> : run && <><h2>{run.state}</h2><p>Phase: {run.checkpoint} · {run.calls}/{run.intake.max_calls} calls · observed {observed}</p>
         {run.error && <p role="status">{run.error} · checkpoint saved</p>}
         <div className="actions">{!['READY', 'CANCELLED'].includes(run.state) && <><button onClick={() => action('cancel')}>Cancel</button><button onClick={() => action('pause')}>Pause</button><button onClick={() => action('resume')}>Resume</button></>}</div>
