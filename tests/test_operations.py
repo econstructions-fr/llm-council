@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import socket
+import stat
 import subprocess
 import tempfile
 import threading
@@ -8,12 +9,22 @@ import unittest
 from consilium.egress import Server, Gate
 from consilium.models import Intake
 from consilium.store import Store
+from consilium.server import bound_socket
 from ops.backup import backup, inspect
 from .fixtures import intake, SyntheticWorkers
 from consilium.controller import Controller
 
 
 class OperationalCases(unittest.TestCase):
+    def test_socket_is_private_before_accepting(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'api.sock'
+            with bound_socket(path):self.assertEqual(stat.S_IMODE(path.stat().st_mode),0o600)
+            with bound_socket(path):self.assertEqual(stat.S_IMODE(path.stat().st_mode),0o600)
+            path.unlink();path.write_text('unrelated')
+            with self.assertRaises(RuntimeError):bound_socket(path)
+            self.assertEqual(path.read_text(),'unrelated')
+
     def test_encrypted_restore_all_tables(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td);store=Store(root/'runs.sqlite');run=store.create('owner',intake())
@@ -46,6 +57,7 @@ class OperationalCases(unittest.TestCase):
             script='''
 import os,sys,threading,time
 from consilium.store import Store
+from consilium.server import bound_socket
 from consilium.protocol import Protocol
 from tests.fixtures import SyntheticWorkers
 s=Store(sys.argv[1]);r=sys.argv[2];t,f=s.claim(r,'owner');p=Protocol(s,r,'owner')
