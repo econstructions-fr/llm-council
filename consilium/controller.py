@@ -39,6 +39,12 @@ class Controller:
                 for author in AUTHORS:
                     if p.get(stage,author):
                         continue
+                    receipt=p.get('receipt:'+stage,author)
+                    if receipt:
+                        # Reconcile a completed response through the current validator.
+                        # Invalid receipts stop again; never dispatch a replacement inference.
+                        self.store.put(run,token,fence,stage,author,p.validate(stage,author,receipt))
+                        continue
                     context=p.context(stage,author)
                     self.store.begin_attempt(run,token,fence,stage,author,p.intake['max_calls'],digest(context))
                     try:
