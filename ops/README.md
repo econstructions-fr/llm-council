@@ -18,6 +18,18 @@ venv/bin/python -m consilium.cli --db /var/lib/agent-consilium/runs.sqlite statu
 
 `start` seals and executes the intake; `create` only seals, and `resume` continues an existing run. API `POST /api/runs` starts asynchronously. API mutations require `X-Consilium-Client: 1` and a matching allowed local Origin. Never supply arbitrary executables, source file paths or URLs: source text and revision/hash manifests are imported by the authorized initiating client.
 
+## Narrow MCP interface
+
+The official MCP SDK stdio bridge exposes only `consilium_start`, `consilium_status`, `consilium_cancel`, `consilium_result` and `consilium_resume`. The static resource `consilium://intake-schema` describes the immutable request contract. It calls the same private API over its fixed Unix socket; there is no caller-selected host, file path, database, shell or arbitrary MCP proxy. Jobs remain owned by the API when a client disconnects. Result retrieval does not automatically acknowledge delivery or acceptance.
+
+For an already authorized administrative stdio/SSH client, launch the bridge as the controller account through the existing admin channel:
+
+```
+ssh -T <existing-admin-ssh-host> sudo -n -u consilium env -i HOME=/var/lib/consilium PATH=/usr/bin:/bin /opt/agent-consilium/current/venv/bin/python -m consilium.mcp_bridge
+```
+
+This is not a new sudo grant or public endpoint. A client without that existing authority must not use it as an access workaround. Web-only clients still require a separately supported authenticated transport/client capability; installing this bridge does not add a ChatGPT/Claude connector, OAuth scope, callback or cross-platform delivery guarantee. Do not edit global connector credentials or expose the private socket to make a client appear connected.
+
 ## Official worker authentication
 
 Both workers have separate UIDs, private homes and provider credentials. Use the vendor-supported owner login for each dedicated worker. Do not copy another runtime's tokens or mount its home. Each worker needs its own official subscription login and an administrator-reviewed `worker.json` in its dedicated home containing `model` (an exact supported model ID), `auth_kind: "subscription"` and `extra_usage_disabled: true` after the owner has actually checked that policy. Actual model identity must be confirmed by provider reply metadata; the configured/requested model is not silently treated as observed identity. Missing identity metadata produces MODEL_IDENTITY_UNVERIFIED and requires a supported provider receipt adapter. Authentication must be proven with a bounded real call; file existence and CLI version are not proof of entitlement. Claude extra usage must remain off; the operator must confirm the subscription's extra-usage policy before enabling unattended calls. Existing API-key/cloud-provider environments are not inherited and API-key auth is rejected.
