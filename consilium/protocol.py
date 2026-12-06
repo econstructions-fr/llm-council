@@ -80,7 +80,8 @@ class Protocol:
             raise Conflict('question barrier not sealed')
         base['questions']=questions['questions']
         if stage=='coverage':
-            base['instructions']+=' Confirm all final IDs cover your original questions; list any objections. Never silently omit a question.'
+            base['required_final_ids']=[q['final_id'] for q in questions['questions']]
+            base['instructions']+=' Set covered_ids to EVERY ID in required_final_ids exactly once, including questions originating from the other author. This confirms review of the entire final catalogue, not just your own questions. Put any lost meaning or disagreement in objections while retaining every required ID. coverage_confirmed means this check was performed; it does not assert agreement.'
             return base
         self.pair('coverage')
         base['own_independent']=proposals[author]

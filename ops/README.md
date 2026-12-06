@@ -52,6 +52,8 @@ The durable outbox binds completion to the original client/conversation and resu
 
 ## Backup, restore and rollback
 
+Completed worker replies are first sealed as private `receipt:<stage>` artifacts after secret-pattern rejection. If semantic/schema validation fails, the receipt remains available for owner reconciliation while the accepted stage stays absent. These receipts are never phase inputs, never bypass validation and never authorize automatic replay. Coverage confirmation explicitly enumerates the whole final catalogue, including the other author's questions; objections remain separate.
+
 `sudo <release>/venv/bin/python <release>/ops/backup.py /var/lib/agent-consilium/runs.sqlite /var/backups/agent-consilium` takes a SQLite online snapshot, encrypts it using the root-only key, decrypts into an isolated temporary directory and compares every table plus all immutable artifact hashes. It never restores over production. Retain the encryption key separately from encrypted archives under existing private backup policy; an encrypted archive without that key is not recoverable. This service does not silently alter global backup jobs.
 
 Before upgrading, require a successful encrypted backup/isolated restore and a working previous release. Run `sudo bash <release>/ops/rollback.sh` to switch the code pointer back while retaining the same compatible schema-v1 journal. The first-install rollback stops only the dedicated service and sockets, preserving code/data. Test stop/start and compare the journal before handover. Never restore an old database over new writes. Future schema changes need an explicit migration/rollback contract and compatible reader.
