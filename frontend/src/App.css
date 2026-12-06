@@ -16,4 +16,4 @@ pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size:
 p, h3 { overflow-wrap: anywhere; } details { margin: 12px 0; } summary { cursor: pointer; }
 .badge { display: inline-block; font-weight: 650; color: #72461b; background: #fff1db; padding: 4px 8px; border-radius: 4px; }
 [role=alert] { color: #9e1d26; }
-@media (max-width: 750px) { .consilium { grid-template-columns: 1fr; } aside { padding: 12px; border-right: 0; border-bottom: 1px solid #d5dce5; } nav { display: flex; overflow: auto; gap: 8px; } nav button { min-width: 180px; } main { padding: 14px; } .columns { grid-template-columns: 1fr; gap: 10px; } }
+@media (max-width: 750px) { .consilium { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } aside { padding: 12px; border-right: 0; border-bottom: 1px solid #d5dce5; } nav { display: flex; overflow: auto; gap: 8px; } nav button { min-width: 180px; } main { padding: 14px; } .columns { grid-template-columns: 1fr; gap: 10px; } }

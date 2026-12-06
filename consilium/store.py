@@ -229,7 +229,7 @@ class Store:
             self.event(db,run,owner,'delivery_ack',{'origin_hash':digest(origin),'result_hash':result_hash})
 
     def backup(self, target):
-        with sqlite3.connect(self.path) as source, sqlite3.connect(target) as dest:
+        with contextlib.closing(sqlite3.connect(self.path)) as source, contextlib.closing(sqlite3.connect(target)) as dest:
             source.backup(dest)
             if dest.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                 raise Conflict('backup integrity')
