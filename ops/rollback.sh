@@ -2,7 +2,10 @@
 set -euo pipefail
 [[ $EUID -eq 0 ]] || exit 1
 root=/opt/agent-consilium
-previous=$(readlink -f "$root/rollback" 2>/dev/null || true)
+previous=
+if [[ -L $root/rollback && -e $root/rollback ]]; then
+  previous=$(readlink -e "$root/rollback")
+fi
 if [[ -z $previous ]]; then
   # First installation: return to the prior absence of this service, retain all data.
   systemctl stop consilium-codex.socket consilium-claude.socket agent-consilium.service consilium-egress.service
