@@ -20,6 +20,8 @@ usermod -a -G consilium-egress consilium-claude
 install -d -m 700 -o consilium -g consilium /var/lib/agent-consilium
 install -d -m 700 -o consilium-codex -g consilium-codex /var/lib/consilium-codex
 install -d -m 700 -o consilium-claude -g consilium-claude /var/lib/consilium-claude
+install -d -m 700 -o consilium-codex -g consilium-codex /var/lib/consilium-codex/.codex
+install -d -m 700 -o consilium-claude -g consilium-claude /var/lib/consilium-claude/.claude
 install -d -m 755 "$root" "$root/releases" "$root/vendor" "$release"
 cp -a "$source_root"/. "$release"/
 python3 -m venv "$release/venv"
@@ -63,7 +65,7 @@ mv -Tf "$root/candidate" "$root/current"
 systemctl daemon-reload
 systemctl enable --now consilium-egress.service
 systemctl enable consilium-codex.socket consilium-claude.socket agent-consilium.service
-systemctl restart consilium-codex.socket consilium-claude.socket agent-consilium.service
+systemctl restart consilium-codex.socket consilium-claude.socket agent-consilium.service consilium-egress.service
 for i in {1..20}; do
   if curl --silent --fail --unix-socket /run/agent-consilium/api.sock http://localhost/health; then
     if systemctl is-active --quiet agent-consilium.service consilium-egress.service consilium-codex.socket consilium-claude.socket; then
@@ -74,7 +76,7 @@ for i in {1..20}; do
 done
 if [[ -n $previous ]]; then
   ln -s "$previous" "$root/revert"; mv -Tf "$root/revert" "$root/current"
-  systemctl restart agent-consilium.service
+  systemctl restart agent-consilium.service consilium-egress.service consilium-codex.socket consilium-claude.socket
   curl --fail --unix-socket /run/agent-consilium/api.sock http://localhost/health
 else
   systemctl stop consilium-codex.socket consilium-claude.socket agent-consilium.service consilium-egress.service

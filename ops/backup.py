@@ -1,5 +1,6 @@
 """Consilium-only encrypted backup, isolated restore and artifact validation."""
 import hashlib
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -10,7 +11,7 @@ import time
 
 
 def inspect(path):
-    with sqlite3.connect(f'file:{path}?mode=ro',uri=True) as db:
+    with closing(sqlite3.connect(f'file:{path}?mode=ro',uri=True)) as db:
         if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('integrity')
         rows=db.execute('SELECT run,stage,author,hash,body FROM artifacts ORDER BY run,stage,author').fetchall()
         for run,stage,author,h,body in rows:
@@ -26,7 +27,7 @@ def backup(source,destination):
     if archive.exists():raise ValueError('archive exists')
     with tempfile.TemporaryDirectory(prefix='consilium-restore-') as td:
         copy=Path(td)/'snapshot.sqlite';restore=Path(td)/'restored.sqlite'
-        with sqlite3.connect(source) as src,sqlite3.connect(copy) as target:src.backup(target)
+        with closing(sqlite3.connect(source)) as src,closing(sqlite3.connect(copy)) as target:src.backup(target)
         before=inspect(copy)
         command=['openssl','enc','-aes-256-cbc','-pbkdf2','-iter','200000','-pass',f'file:{key}']
         subprocess.run(command+['-in',str(copy),'-out',str(archive)],check=True)
