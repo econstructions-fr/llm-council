@@ -88,6 +88,13 @@ class Cases(unittest.TestCase):
         reply['payload']['answers'][0]['text']='Open'
         with self.assertRaises(ValueError):p.validate('answers','codex',reply)
 
+    def test_complementary_review_retains_both_answers_without_forced_edit(self):
+        self.execute();p=Protocol(self.store,self.run,'alice');reply=p.get('review','claude')
+        reply['payload']['reviews'][0].update(verdict='COMPLEMENTARY',reason='The other answer adds restore checks; retain both original proposals.',amendment='')
+        self.assertEqual(p.validate('review','claude',reply)['payload']['reviews'][0]['amendment'],'')
+        reply['payload']['reviews'][0]['verdict']='DISCUSS'
+        with self.assertRaises(ValueError):p.validate('review','claude',reply)
+
     def test_completed_receipt_reconciles_without_another_model_call(self):
         from unittest.mock import patch
         original=Protocol.validate
