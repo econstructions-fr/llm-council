@@ -75,3 +75,23 @@ Add a fixed provider adapter with a distinct UID/home, fresh session, no tools/M
 ## Attribution and license scope
 
 The historical Council files retain their original attribution and history. No upstream LICENSE was present in the inspected repository; no blanket upstream license is inferred. Newly authored `consilium/`, `ops/` and `tests/` code is separately licensed in `LICENSE-CONSILIUM`. Do not describe that license as licensing historical upstream files or third-party CLI distributions.
+# Native completion gateway
+
+Optional `bash ops/install-native.sh <installed-SHA>` installs a fixed AF_UNIX
+socket under the existing runtime directory. The remote OAuth MCP container can
+reach it through its existing `/runtime` mount. The socket is mode 0600 for the
+existing runtime UID 1000; each accepted connection executes as `consilium`, in a
+private network, without worker credentials. It accepts only start, status,
+result, resume and cancel operations against the private local API. It does not
+accept caller URLs, paths or shell commands.
+
+Native clients own completion tracking in the originating conversation: ChatGPT
+uses the `consilium.completed` exact-run event; clients negotiating the modern
+MCP Tasks extension use `consilium_wait`. Legacy clients retain explicit reads.
+Tracking cancellation does not cancel inference. Neither transport grants
+implementation or human acceptance. Completion evidence requires an observed
+native response, not only a successful webhook or task handle.
+
+Rollback: stop `consilium-native.socket` before reverting to a release without
+the gateway module. Preserve the run journal, OAuth grants and all worker homes.
+

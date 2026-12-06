@@ -1,0 +1,20 @@
+[Unit]
+Description=Fixed Agent Consilium MCP gateway
+[Service]
+User=consilium
+Group=consilium
+WorkingDirectory=/opt/agent-consilium/current
+ExecStart=/opt/agent-consilium/current/venv/bin/python -m consilium.native_proxy
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=96M
+TasksMax=8
+RuntimeMaxSec=20
+LimitCORE=0
