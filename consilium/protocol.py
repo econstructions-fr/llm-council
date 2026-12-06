@@ -92,7 +92,7 @@ class Protocol:
         base['answers']=answers
         base['target_hash']=digest(answers[other(author)])
         if stage=='review':
-            base['instructions']+=' Review the other author answer at every F-ID against target_hash. Reason and exact amendment required for disagreements. Consensus does not verify facts.'
+            base['instructions']+=' Review the other author answer at every F-ID against target_hash. Give an exact amendment for DISCUSS. For COMPLEMENTARY identify the useful addition in reason; amendment may be empty because synthesis retains both original answers. Consensus does not verify facts.'
             return base
         reviews=self.pair('review')
         base['reviews']=reviews
@@ -152,7 +152,7 @@ class Protocol:
                 for r in body['reviews']:
                     if r['target_hash']!=target:
                         raise ValueError('review targets a different sealed version')
-                    if r['verdict'] in ('DISCUSS','COMPLEMENTARY') and not r['amendment'].strip():
+                    if r['verdict']=='DISCUSS' and not r['amendment'].strip():
                         raise ValueError('missing review amendment')
             elif stage=='verdict' and body['candidate_hash']!=digest(self.get('candidate')):
                 raise ValueError('verdict targets a different candidate')

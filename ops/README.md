@@ -52,6 +52,8 @@ The durable outbox binds completion to the original client/conversation and resu
 
 ## Backup, restore and rollback
 
+COMPLEMENTARY reviews may explain the useful addition in `reason` without a replacement in `amendment`: compatible synthesis retains both original answers. DISCUSS still requires an exact proposed amendment. This distinction avoids inventing disagreement or forcing edits merely to satisfy the wire contract.
+
 Explicit resume revalidates an existing completed private receipt before considering a new dispatch. If it passes the current validator, only the accepted artifact is committed; if it fails, the run stops again without inference. This permits an audited validator repair to recover completed work. Missing receipts remain uncertain and cannot be replayed. OPEN/NONE explanations belong in answer text; they need not invent assumptions. A minimum explanatory length is only a syntactic guard, not semantic or factual verification.
 
 Completed worker replies are first sealed as private `receipt:<stage>` artifacts after secret-pattern rejection. If semantic/schema validation fails, the receipt remains available for owner reconciliation while the accepted stage stays absent. These receipts are never phase inputs, never bypass validation and never authorize automatic replay. Coverage confirmation explicitly enumerates the whole final catalogue, including the other author's questions; objections remain separate.
