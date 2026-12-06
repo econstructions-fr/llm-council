@@ -1,15 +1,19 @@
-* {
-  box-sizing: border-box;
-}
-
-.app {
-  display: flex;
-  height: 100vh;
-  width: 100vw;
-  overflow: hidden;
-  background: #ffffff;
-  color: #333;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-}
+* { box-sizing: border-box; }
+body { margin: 0; color: #17283b; background: #f5f7fa; font-family: system-ui, sans-serif; }
+.consilium { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
+aside { padding: 20px; background: #fff; border-right: 1px solid #d5dce5; }
+h1 { font-size: 23px; margin: 0; } h2 { font-size: 22px; } h3 { font-size: 18px; }
+main { padding: 24px; max-width: 1400px; width: 100%; }
+button, select, textarea { font: inherit; border: 1px solid #b5c3d3; border-radius: 6px; padding: 9px 12px; background: #fff; color: inherit; }
+button { cursor: pointer; min-height: 40px; } button:hover, button.selected { background: #e4edf7; }
+button:disabled { opacity: .5; cursor: default; } button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #2571b9; outline-offset: 2px; }
+nav button { display: block; width: 100%; margin-top: 8px; text-align: left; overflow-wrap: anywhere; }
+label { display: block; } textarea, select { display: block; width: 100%; margin: 8px 0 16px; }
+article { border: 1px solid #d5dce5; border-radius: 8px; padding: 16px; margin: 16px 0; background: #fff; }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.columns > * { min-width: 0; } .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+p, h3 { overflow-wrap: anywhere; } details { margin: 12px 0; } summary { cursor: pointer; }
+.badge { display: inline-block; font-weight: 650; color: #72461b; background: #fff1db; padding: 4px 8px; border-radius: 4px; }
+[role=alert] { color: #9e1d26; }
+@media (max-width: 750px) { .consilium { grid-template-columns: 1fr; } aside { padding: 12px; border-right: 0; border-bottom: 1px solid #d5dce5; } nav { display: flex; overflow: auto; gap: 8px; } nav button { min-width: 180px; } main { padding: 14px; } .columns { grid-template-columns: 1fr; gap: 10px; } }

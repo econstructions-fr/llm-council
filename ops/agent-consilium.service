@@ -1,0 +1,29 @@
+[Unit]
+Description=Private Agent Consilium controller
+After=network.target
+[Service]
+User=consilium
+Group=consilium
+WorkingDirectory=/opt/agent-consilium/current
+ExecStart=/opt/agent-consilium/current/venv/bin/python -m consilium.server
+Environment=CONSILIUM_DB=/var/lib/agent-consilium/runs.sqlite
+RuntimeDirectory=agent-consilium
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ReadWritePaths=/var/lib/agent-consilium /run/agent-consilium
+InaccessiblePaths=/var/lib/synoptic-codex /var/lib/consilium-codex /var/lib/consilium-claude /var/backups
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=384M
+CPUQuota=50%
+TasksMax=48
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+[[ $EUID -eq 0 ]] || exit 1
+root=/opt/agent-consilium
+previous=$(readlink -f "$root/rollback" 2>/dev/null || true)
+if [[ -z $previous ]]; then
+  # First installation: return to the prior absence of this service, retain all data.
+  systemctl stop consilium-codex.socket consilium-claude.socket agent-consilium.service consilium-egress.service
+  echo 'first-install rollback: service stopped; data and source retained'
+  exit 0
+fi
+[[ $previous == /opt/agent-consilium/releases/* && -f $previous/SOURCE_SHA ]] || exit 2
+ln -s "$previous" "$root/revert"
+mv -Tf "$root/revert" "$root/current"
+systemctl restart agent-consilium.service consilium-egress.service
+curl --fail --unix-socket /run/agent-consilium/api.sock http://localhost/health

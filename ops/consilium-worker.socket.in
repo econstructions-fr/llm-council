@@ -1,0 +1,14 @@
+[Unit]
+Description=Agent Consilium @AUTHOR@ socket
+After=agent-consilium.service
+Requires=agent-consilium.service
+[Socket]
+ListenStream=/run/agent-consilium/@AUTHOR@.sock
+SocketUser=root
+SocketGroup=consilium
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

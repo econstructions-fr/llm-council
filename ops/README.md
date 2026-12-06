@@ -1,0 +1,53 @@
+# Agent Consilium operations
+
+The new controller uses only official subscription CLIs and its own SQLite database. It never imports the legacy OpenRouter backend. A discussion produces a candidate; applying it requires a separate instruction. No hosted monitoring or paid fallback is included.
+
+## Install and access
+
+Run the CI checks on the reviewed commit. Create an archive from that exact merged commit; add a `SOURCE_SHA` file containing the full commit hash and the locally built `frontend/dist`. Transfer over an existing authorized administrative channel, unpack privately, and run `sudo bash ops/install.sh <sha>`. The installer creates only dedicated service accounts, units and paths. Dependencies are hash-pinned. There is no public listener, DNS, shared database, existing-worker restart, token copy or `.env` edit.
+
+The controller listens on `/run/agent-consilium/api.sock` (mode 0600, controller UID). Use an existing authorized admin SSH connection to run curl as the service user, or an admin-authenticated Unix-socket tunnel. `python ops/tunnel.py <existing-admin-ssh-host>` exposes the private panel at `http://127.0.0.1:8765` through an owner-authorized SSH pipe and fixed sudo-to-service-user relay. It creates no remote TCP listener and stops with Ctrl-C. Never chmod the socket to world-accessible or bind the API on public TCP. A single operator is authenticated by Unix socket DAC and SSH, not by a client-controlled owner header. Multi-tenant hosting is unsupported and must not be inferred from the internal owner column.
+
+CLI, as controller user from the installed checkout:
+
+```
+venv/bin/python -m consilium.cli --db /var/lib/agent-consilium/runs.sqlite start /private/intake.json
+venv/bin/python -m consilium.cli --db /var/lib/agent-consilium/runs.sqlite resume <run_id>
+venv/bin/python -m consilium.cli --db /var/lib/agent-consilium/runs.sqlite status <run_id>
+```
+
+`start` seals and executes the intake; `create` only seals, and `resume` continues an existing run. API `POST /api/runs` starts asynchronously. API mutations require `X-Consilium-Client: 1` and a matching allowed local Origin. Never supply arbitrary executables, source file paths or URLs: source text and revision/hash manifests are imported by the authorized initiating client.
+
+## Official worker authentication
+
+Both workers have separate UIDs, private homes and provider credentials. Use the vendor-supported owner login for each dedicated worker. Do not copy another runtime's tokens or mount its home. Each worker needs its own official subscription login and an administrator-reviewed `worker.json` in its dedicated home containing `model` (an exact supported model ID), `auth_kind: "subscription"` and `extra_usage_disabled: true` after the owner has actually checked that policy. Actual model identity must be confirmed by provider reply metadata; the configured/requested model is not silently treated as observed identity. Missing identity metadata produces MODEL_IDENTITY_UNVERIFIED and requires a supported provider receipt adapter. Authentication must be proven with a bounded real call; file existence and CLI version are not proof of entitlement. Claude extra usage must remain off; the operator must confirm the subscription's extra-usage policy before enabling unattended calls. Existing API-key/cloud-provider environments are not inherited and API-key auth is rejected.
+
+CLI executables live under `/opt/agent-consilium/vendor`. The installer may link the existing pinned Codex executable, never its credentials. Install Claude from the official native package, verifying its registry integrity. Record version and binary hash privately, do not commit vendor binaries or credentials. Verify the supported CLI flags with the installed version before activation.
+
+Workers have private network namespaces. A local bridge can only reach the egress Unix socket; the egress service accepts HTTPS CONNECT only for explicit provider hosts on port 443, rejects private destinations and exposes no arbitrary shell/proxy API. New provider hostnames require a reviewed allowlist change; never disable the network namespace to fix connectivity. DNS IPs are resolved and checked before connecting. Vendor TLS verification stays intact. Built-in execution tools and inherited MCP servers are disabled; all phase context arrives over the fixed local socket.
+
+## State, safety and recovery
+
+Use status/list, cancel, pause, resume and result. The input, source baseline, original questions, crosswalk rationale, author answers/reviews, verdicts and events remain in the private SQLite journal. Hashes are validated before publication. A barrier opens only after both sealed outputs. Disputed merges remain separate. Both final verdicts are retained; consensus is never treated as factual verification. Unverified recorded decisions are demoted to VERIFY. All supported modes retain the full protocol; none silently skips verification.
+
+Cancellation increments the fence, revokes the lease and closes the worker connection. A disconnected worker terminates its inference process group. A crashed controller preserves committed output; an inference dispatched without a committed output is explicitly uncertain and is never automatically replayed. Inspect the provider receipt and create an explicit new child run if the original result cannot be recovered. The original run stays partial; do not delete the attempt to make resume green. Deadline/budget exhaustion also requires a deliberate new child run with a new policy. Authentication/quota refusals proven before dispatch preserve checkpoints and can resume the same run after capability returns. Provider errors after dispatch remain uncertain even when their text mentions auth or quota.
+
+Source snapshots are immutable. There is no live unrestricted SU-search adapter. The initiating client uses its own authorized read tools and records ref/revision/hash/date/classification. Before relying on the result, the client must compare current critical source revisions against the baseline. Changed sources require a new child run or explicit delta review; never overwrite the existing source body or promote stale results silently.
+
+The durable outbox binds completion to the original client/conversation and result hash. `GET result` is retrieval, not delivery acknowledgement. POST `ack` only after observing the result at that exact origin. Duplicate ACK is idempotent. CLI/panel pull works without a background watcher; no undocumented ChatGPT/Claude private API, webhook or new visible chat is used. Platforms without a verified delivery adapter must report DELIVERY_UNAVAILABLE. A final message from an interactive implementation agent does not prove unattended platform callback delivery.
+
+## Backup, restore and rollback
+
+`sudo <release>/venv/bin/python <release>/ops/backup.py /var/lib/agent-consilium/runs.sqlite /var/backups/agent-consilium` takes a SQLite online snapshot, encrypts it using the root-only key, decrypts into an isolated temporary directory and compares every table plus all immutable artifact hashes. It never restores over production. Retain the encryption key separately from encrypted archives under existing private backup policy; an encrypted archive without that key is not recoverable. This service does not silently alter global backup jobs.
+
+Before upgrading, require a successful encrypted backup/isolated restore and a working previous release. Run `sudo bash <release>/ops/rollback.sh` to switch the code pointer back while retaining the same compatible schema-v1 journal. The first-install rollback stops only the dedicated service and sockets, preserving code/data. Test stop/start and compare the journal before handover. Never restore an old database over new writes. Future schema changes need an explicit migration/rollback contract and compatible reader.
+
+Inspect `systemctl status agent-consilium consilium-egress consilium-codex.socket consilium-claude.socket`, the private status endpoint and run receipts. Health reports the controller, not subscription readiness or a successful real council. No schedules are installed. A bounded service awaiting authentication is not an accepted production product.
+
+## Extension contract
+
+Add a fixed provider adapter with a distinct UID/home, fresh session, no tools/MCP, explicit egress hosts, bounded timeout, strict `Reply` and phase schemas. Preserve source/author identity and never change the controller state from a worker. Add synthetic barrier/recovery/ACL tests and a real bounded provider capability test. More providers cannot decide truth by majority. A client adapter must prove origin binding, duplicate suppression and acknowledgement; never proxy arbitrary MCP calls.
+
+## Attribution and license scope
+
+The historical Council files retain their original attribution and history. No upstream LICENSE was present in the inspected repository; no blanket upstream license is inferred. Newly authored `consilium/`, `ops/` and `tests/` code is separately licensed in `LICENSE-CONSILIUM`. Do not describe that license as licensing historical upstream files or third-party CLI distributions.

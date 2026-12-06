@@ -1,0 +1,28 @@
+import argparse
+import json
+from .models import Intake, encoded
+from .store import Store
+from .controller import Controller
+from .workers import SocketWorkers
+
+
+def main():
+    parser=argparse.ArgumentParser(prog='consilium');parser.add_argument('--db',default='data/consilium.sqlite');parser.add_argument('--owner',default='local-owner')
+    sub=parser.add_subparsers(dest='command',required=True);sub.add_parser('list');sub.add_parser('start').add_argument('intake');sub.add_parser('create').add_argument('intake')
+    for name in ('status','cancel','pause','resume','result'):sub.add_parser(name).add_argument('run')
+    args=parser.parse_args();store=Store(args.db)
+    if args.command in ('create','start'):
+        with open(args.intake) as f:intake=Intake.model_validate(json.load(f))
+        run=store.create(args.owner,intake);state=store.read(run,args.owner)['state']
+        result=Controller(store,SocketWorkers()).execute(run,args.owner) if args.command=='start' and state=='CREATED' else {'run_id':run,'state':state}
+    elif args.command=='list':result=store.list(args.owner)
+    elif args.command=='status':result=store.read(args.run,args.owner)
+    elif args.command in ('cancel','pause'):
+        store.stop(args.run,args.owner,'CANCELLED' if args.command=='cancel' else 'PAUSED');result=store.read(args.run,args.owner)
+    elif args.command=='resume':result=Controller(store,SocketWorkers()).execute(args.run,args.owner)
+    else:
+        row=store.read(args.run,args.owner);result=store.artifact(args.run,args.owner,'result','controller') if row['state']=='READY' else {'state':row['state'],'error':'NOT_READY'}
+    print(encoded(result).decode())
+
+
+if __name__=='__main__':main()

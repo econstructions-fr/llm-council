@@ -1,0 +1,30 @@
+[Unit]
+Description=Isolated Agent Consilium @AUTHOR@ inference
+[Service]
+User=consilium-@AUTHOR@
+Group=consilium-@AUTHOR@
+SupplementaryGroups=consilium-egress
+WorkingDirectory=/opt/agent-consilium/current
+Environment=HOME=/var/lib/consilium-@AUTHOR@
+ExecStart=/opt/agent-consilium/current/venv/bin/python -m consilium.worker @AUTHOR@
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ReadWritePaths=/var/lib/consilium-@AUTHOR@
+# Hide all other private state. Bind only this worker's own dedicated home back in.
+TemporaryFileSystem=/var/lib:ro
+BindPaths=/var/lib/consilium-@AUTHOR@
+InaccessiblePaths=/var/backups /srv /root /run/agent-consilium /opt/synoptic-runtime
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=768M
+CPUQuota=75%
+TasksMax=64
+RuntimeMaxSec=270
+LimitFSIZE=4M
+LimitCORE=0
