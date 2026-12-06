@@ -142,7 +142,9 @@ class Protocol:
                         # Source refs alone are not primary confirmation. No auto decision promotion.
                         answer['tag']='VERIFY'
                         answer['verification_state']='unverified'
-                    if answer['tag'] in ('NONE','OPEN') and not answer['assumptions']:
+                    # The reason belongs in the answer text; an unknown is not an assumption.
+                    # This syntactic floor rejects empty/placeholder explanations, not truth-checks them.
+                    if answer['tag'] in ('NONE','OPEN') and len(answer['text'].strip())<20:
                         raise ValueError('NONE/OPEN requires an explicit reason')
             elif stage in ('review','debate1','debate2'):
                 require_ids(body['reviews'],ids)

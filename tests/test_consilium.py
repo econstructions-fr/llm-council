@@ -78,8 +78,29 @@ class Cases(unittest.TestCase):
         receipt=self.store.artifact(self.run,'alice','receipt:coverage','codex')
         self.assertEqual(receipt['payload']['covered_ids'],['F001'])
         before=list(base.calls)
-        self.assertIn('uncertain inference',self.execute()['error'])
+        self.assertEqual(self.execute()['status'],'PARTIAL')
         self.assertEqual(base.calls,before)
+
+    def test_open_reason_is_text_not_invented_assumption(self):
+        self.execute();p=Protocol(self.store,self.run,'alice');reply=p.get('answers','codex')
+        reply['payload']['answers'][0].update(tag='OPEN',text='The brief does not define the deletion scope; owner decision is needed.',assumptions=[],verification_state='open')
+        self.assertEqual(p.validate('answers','codex',reply)['payload']['answers'][0]['assumptions'],[])
+        reply['payload']['answers'][0]['text']='Open'
+        with self.assertRaises(ValueError):p.validate('answers','codex',reply)
+
+    def test_completed_receipt_reconciles_without_another_model_call(self):
+        from unittest.mock import patch
+        original=Protocol.validate
+        def reject_once(protocol,stage,author,reply):
+            if stage=='answers' and author=='codex':raise ValueError('validator defect')
+            return original(protocol,stage,author,reply)
+        with patch.object(Protocol,'validate',reject_once):
+            self.assertEqual(self.execute()['status'],'PARTIAL')
+        calls=list(self.worker.calls)
+        self.assertIsNotNone(self.store.artifact(self.run,'alice','receipt:answers','codex'))
+        self.assertEqual(self.execute()['status'],'FINAL_CANDIDATE')
+        self.assertEqual(self.worker.calls.count(('codex','answers')),1)
+        self.assertEqual(self.worker.calls[:len(calls)],calls)
 
     def test_blind_barrier_and_no_cross_run(self):
         p=Protocol(self.store,self.run,'alice');token,fence=self.store.claim(self.run,'alice')
