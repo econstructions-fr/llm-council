@@ -8,6 +8,11 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+
+
+class ProtocolError(ValueError):
+    def __init__(self,code):self.code=code;super().__init__(code)
 
 
 def exchange(process, model, schema, prompt, cwd):
@@ -27,45 +32,48 @@ def exchange(process, model, schema, prompt, cwd):
 
     def receive():
         line = process.stdout.readline(2*1024*1024+1)
-        if not line or len(line)>2*1024*1024:
-            raise ValueError('invalid App Server frame')
-        return json.loads(line)
+        if not line:raise ProtocolError('RPC_EOF')
+        if len(line)>2*1024*1024:raise ProtocolError('RPC_FRAME_TOO_LARGE')
+        try:value=json.loads(line)
+        except ValueError:raise ProtocolError('RPC_INVALID_JSON') from None
+        if not isinstance(value,dict):raise ProtocolError('RPC_INVALID_JSON')
+        return value
 
     def rpc(method, params):
         request = send(method, params)
         while True:
             event = receive()
             if event.get('id') == request:
-                if 'error' in event:raise ValueError('App Server request rejected')
+                if 'error' in event:raise ProtocolError('RPC_REJECTED')
                 return event['result']
             notification(event)
 
     def notification(event):
         nonlocal observed, usage, turn_id, completed
         if 'id' in event and 'method' in event:
-            raise ValueError('unexpected tool or approval request')
+            raise ProtocolError('RPC_UNEXPECTED_REQUEST')
         method=event.get('method');p=event.get('params',{})
         if method in ('turn/started','turn/completed'):
-            if p.get('threadId')!=thread_id:raise ValueError('wrong thread')
+            if p.get('threadId')!=thread_id:raise ProtocolError('RPC_WRONG_THREAD')
             received=p['turn']['id']
-            if turn_id and received!=turn_id:raise ValueError('wrong turn')
+            if turn_id and received!=turn_id:raise ProtocolError('RPC_WRONG_TURN')
             turn_id=received
             if method=='turn/completed':
-                if p['turn']['status']!='completed':raise ValueError('inference failed')
+                if p['turn']['status']!='completed':raise ProtocolError('RPC_TURN_FAILED')
                 completed=True
         elif method in ('model/rerouted','thread/tokenUsage/updated','item/completed'):
             if p.get('threadId')!=thread_id or (turn_id and p.get('turnId')!=turn_id):
-                raise ValueError('unbound receipt')
+                raise ProtocolError('RPC_UNBOUND_RECEIPT')
         if method=='model/rerouted':
             observed=p['toModel']
-            if observed!=model:raise ValueError('model rerouted')
+            if observed!=model:raise ProtocolError('RPC_MODEL_REROUTED')
         elif method=='thread/tokenUsage/updated':usage=p['tokenUsage']['last']
         elif method=='item/completed':
             item=p['item']
             if item['type']=='agentMessage' and item.get('phase') in (None,'final_answer'):
                 messages[item['id']]=item['text']
             elif item['type'] not in ('userMessage','agentMessage','reasoning'):
-                raise ValueError('unexpected tool item')
+                raise ProtocolError('RPC_UNEXPECTED_ITEM')
 
     rpc('initialize',{'clientInfo':{'name':'agent-consilium','version':'1.0'},
                       'capabilities':{'experimentalApi':True}})
@@ -73,12 +81,13 @@ def exchange(process, model, schema, prompt, cwd):
     started=rpc('thread/start',{'model':model,'modelProvider':'openai','cwd':str(cwd),
                 'ephemeral':True,'approvalPolicy':'never','sandbox':'read-only'})
     thread_id=started['thread']['id'];observed=started['model']
-    if observed!=model or started['modelProvider']!='openai':raise ValueError('wrong runtime model/provider')
+    if observed!=model or started['modelProvider']!='openai':raise ProtocolError('RPC_WRONG_MODEL')
     rpc('turn/start',{'threadId':thread_id,'input':[{'type':'text','text':prompt}],
                       'outputSchema':schema,'effort':'low'})
     while not completed:notification(receive())
-    if not messages:raise ValueError('no final structured output')
-    payload=json.loads(list(messages.values())[-1])
+    if not messages:raise ProtocolError('RPC_NO_FINAL')
+    try:payload=json.loads(list(messages.values())[-1])
+    except ValueError:raise ProtocolError('RPC_INVALID_PAYLOAD') from None
     return payload,{'model':observed,'identity_source':'app_server_thread_and_routing','usage':usage}
 
 
@@ -88,11 +97,20 @@ def main():
              '-c','features.shell_tool=false','-c','web_search="disabled"',
              '-c','agents.enabled=false','-c','mcp_servers={}',
              '-c','model_reasoning_summary="none"']
+    # Drain stderr to a private, ephemeral bounded-by-parent file; retain only
+    # an allowlisted error code/byte count, never arbitrary provider text.
+    stderr=tempfile.TemporaryFile()
     process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL,text=True,bufsize=1,env=os.environ)
+                             stderr=stderr,text=True,bufsize=1,env=os.environ)
     try:
-        payload,receipt=exchange(process,model,json.loads(Path(schema_path).read_text()),
-                                 sys.stdin.read(),Path.cwd())
+        try:
+            payload,receipt=exchange(process,model,json.loads(Path(schema_path).read_text()),
+                                     sys.stdin.read(),Path.cwd())
+        except Exception as error:
+            code=error.code if isinstance(error,ProtocolError) else 'RPC_INTERNAL_ERROR'
+            Path(result_path+'.diagnostic.json').write_text(json.dumps({
+                'protocol_code':code,'stderr_bytes':os.fstat(stderr.fileno()).st_size}))
+            raise SystemExit(1) from None
         Path(result_path).write_text(json.dumps(payload))
         print(json.dumps(receipt))
     finally:
@@ -100,6 +118,7 @@ def main():
         try:process.wait(timeout=3)
         except subprocess.TimeoutExpired:process.kill();process.wait()
         process.stdin.close();process.stdout.close()
+        stderr.close()
 
 
 if __name__=='__main__':main()

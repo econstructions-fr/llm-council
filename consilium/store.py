@@ -141,22 +141,84 @@ class Store:
                 raise Conflict('deadline exhausted')
             if row['calls'] >= limit:
                 raise Conflict('inference budget exhausted')
-            old = db.execute('SELECT status FROM attempts WHERE run=? AND stage=? AND author=?', (run, stage, author)).fetchone()
+            old = db.execute('SELECT * FROM attempts WHERE run=? AND stage=? AND author=?', (run, stage, author)).fetchone()
             if old and old['status'] == 'started':
                 raise Conflict('uncertain inference: explicit reconciliation required; no automatic replay')
             if old:
-                db.execute('DELETE FROM attempts WHERE run=? AND stage=? AND author=?', (run, stage, author))
-            db.execute('INSERT INTO attempts VALUES(?,?,?,?,?,?,NULL)', (run, stage, author, fence, 'started', time.time()))
+                if old['status'] not in ('retryable', 'reconciled'):
+                    raise Conflict('attempt is not authorized for continuation')
+                self.event(db,run,author,'attempt_archived',dict(old))
+            db.execute('INSERT INTO attempts VALUES(?,?,?,?,?,?,NULL) ON CONFLICT(run,stage,author) DO UPDATE SET fence=excluded.fence,status=excluded.status,started=excluded.started,finished=NULL', (run, stage, author, fence, 'started', time.time()))
             db.execute('UPDATE runs SET calls=calls+1 WHERE id=?', (run,))
             self.event(db, run, author, 'inference_started', {'stage': stage, 'fence': fence, 'input_hash':input_hash})
 
-    def attempt_error(self, run, token, fence, stage, author, code, safe_to_retry=False):
+    def reconcile_missing(self, run, owner, *, decision_id, stage, author,
+                          expected_fence, expected_calls, expected_attempt_fence,
+                          worker_stopped, no_receipt, extend_seconds=0):
+        """Explicit owner decision, never an automatic retry or arbitrary artifact import.
+
+        The owner must first establish worker shutdown and absence of a retained
+        provider receipt. Preserve the uncertain attempt and expenditure in the
+        immutable event journal; grant one replacement generation for this slot.
+        No schema migration: previous releases can read the complete journal.
+        """
+        import re
+        from .protocol import SCHEMAS
+        if not isinstance(decision_id,str) or not re.fullmatch(r'[A-Za-z0-9._:-]{1,120}',decision_id):
+            raise ValueError('invalid recovery decision ID')
+        if stage not in SCHEMAS or author not in ('codex','claude'):
+            raise ValueError('invalid recovery slot')
+        for value in (expected_fence,expected_calls,expected_attempt_fence,extend_seconds):
+            if type(value) is not int or value<0:raise ValueError('invalid recovery bound')
+        if extend_seconds>3600 or worker_stopped is not True or no_receipt is not True:
+            raise ValueError('explicit reconciliation evidence required')
+        request=dict(decision_id=decision_id,stage=stage,author=author,
+                     expected_fence=expected_fence,expected_calls=expected_calls,
+                     expected_attempt_fence=expected_attempt_fence,
+                     worker_stopped=True,no_receipt=True,extend_seconds=extend_seconds)
+        now=time.time()
+        with self.db() as db:
+            row=self._row(db,run,owner)
+            decisions=[json.loads(r['details']) for r in db.execute("SELECT details FROM events WHERE run=? AND action='recovery_decided'",(run,))]
+            for old in decisions:
+                if old['request']['decision_id']==decision_id:
+                    if old['request']!=request:raise Conflict('recovery decision ID reused')
+                    return old
+            if row['state']!='PARTIAL' or row['lease'] is not None or row['expires']>now:
+                raise Conflict('run must be partial and unleased')
+            if row['fence']!=expected_fence or row['calls']!=expected_calls:
+                raise Conflict('recovery checkpoint changed')
+            if row['checkpoint']!=stage.upper():raise Conflict('not the stopped phase')
+            attempt=db.execute('SELECT * FROM attempts WHERE run=? AND stage=? AND author=?',(run,stage,author)).fetchone()
+            if not attempt or attempt['status']!='started' or attempt['fence']!=expected_attempt_fence:
+                raise Conflict('not the uncertain attempt')
+            if db.execute('SELECT 1 FROM artifacts WHERE run=? AND stage IN (?,?) AND author=?',(run,stage,'receipt:'+stage,author)).fetchone():
+                raise Conflict('existing receipt must be validated, not replaced')
+            intake=json.loads(row['intake'])
+            if row['calls']>=intake['max_calls']:raise Conflict('inference budget exhausted')
+            if extend_seconds and any(d['request']['extend_seconds'] for d in decisions):
+                raise Conflict('operational deadline already extended')
+            deadline=max(row['deadline'],now+extend_seconds) if extend_seconds else row['deadline']
+            if deadline<=now:raise Conflict('explicit bounded deadline extension required')
+            manifest=[dict(a) for a in db.execute('SELECT stage,author,hash FROM artifacts WHERE run=? ORDER BY stage,author',(run,))]
+            decision=dict(request=request,previous_attempt=dict(attempt),previous_error=row['error'],
+                          old_deadline=row['deadline'],new_deadline=deadline,new_fence=row['fence']+1,
+                          intake_hash=row['intake_hash'],artifact_manifest_hash=digest(manifest),
+                          reason='owner_authorized_continuation_after_shutdown_and_missing_receipt',
+                          calls_preserved=row['calls'])
+            self.event(db,run,owner,'recovery_decided',decision)
+            db.execute("UPDATE attempts SET status='reconciled' WHERE run=? AND stage=? AND author=?",(run,stage,author))
+            db.execute('UPDATE runs SET fence=fence+1,lease=NULL,expires=0,deadline=?,error=NULL,updated=? WHERE id=?',(deadline,now,run))
+            return decision
+
+    def attempt_error(self, run, token, fence, stage, author, code, safe_to_retry=False, diagnostic=None):
         with self.db() as db:
             self.guard(db, run, token, fence)
             # Only known non-execution errors may be retried on explicit resume.
             status = 'retryable' if safe_to_retry and code in ('WAITING_AUTH', 'WAITING_QUOTA', 'CAPABILITY_UNAVAILABLE') else 'started'
             db.execute('UPDATE attempts SET status=?,finished=? WHERE run=? AND stage=? AND author=?', (status,time.time(),run,stage,author))
-            self.event(db, run, author, 'inference_error', {'stage':stage,'code':code})
+            from .diagnostics import safe
+            self.event(db, run, author, 'inference_error', {'stage':stage,'code':code,'diagnostic':safe(diagnostic)})
 
     def put(self, run, token, fence, stage, author, body):
         h = digest(body)
