@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from consilium.codex_rpc import exchange, ProtocolError
+from consilium.codex_rpc import exchange, ProtocolError, failure_metadata
 
 
 def stream(extra=None, model='exact-model', thread='t', status='completed'):
@@ -94,3 +94,12 @@ for line in sys.stdin:
             diagnostic=Path(str(result)+'.diagnostic.json').read_text()
             self.assertEqual(json.loads(diagnostic)['protocol_code'],'RPC_TURN_FAILED')
             self.assertNotIn('secret',diagnostic);self.assertNotIn('private-provider',diagnostic)
+
+    def test_eof_diagnostic_retains_exit_status_and_only_fixed_marker(self):
+        with tempfile.TemporaryFile() as err:
+            process=subprocess.Popen([sys.executable,'-c',"import sys;sys.stderr.write('panicked at synthetic-private-secret');sys.exit(23)"],stderr=err)
+            process.wait(timeout=5)
+            result=failure_metadata(process,err,'RPC_EOF')
+            self.assertEqual(result['app_server_returncode'],23)
+            self.assertEqual(result['stderr_class'],'PANIC_MARKER')
+            self.assertNotIn('private',json.dumps(result));self.assertNotIn('secret',json.dumps(result))

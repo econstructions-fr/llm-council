@@ -17,6 +17,7 @@ def main():
     for bound in ('fence','calls','attempt-fence'):
         recovery.add_argument('--expected-'+bound,type=int,required=True)
     recovery.add_argument('--extend-seconds',type=int,default=0)
+    recovery.add_argument('--renewal-decision-id',help='New explicit owner repair instruction; one bounded renewal per ID')
     recovery.add_argument('--confirm-worker-stopped',action='store_true')
     recovery.add_argument('--confirm-no-receipt',action='store_true')
     args=parser.parse_args();store=Store(args.db)
@@ -29,7 +30,7 @@ def main():
             stage=args.stage,author=args.author,expected_fence=args.expected_fence,
             expected_calls=args.expected_calls,expected_attempt_fence=args.expected_attempt_fence,
             worker_stopped=args.confirm_worker_stopped,no_receipt=args.confirm_no_receipt,
-            extend_seconds=args.extend_seconds)
+            extend_seconds=args.extend_seconds,renewal_decision_id=args.renewal_decision_id)
     elif args.command=='resynthesize':
         from .derive import resynthesize
         result={'run_id':resynthesize(store,args.parent,args.owner,args.request_id)}

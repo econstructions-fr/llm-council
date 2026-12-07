@@ -105,3 +105,20 @@ class Recovery(unittest.TestCase):
         with self.store.db() as db:
             diagnostic=json.loads(db.execute("SELECT details FROM events WHERE run=? AND action='inference_error'",(self.run,)).fetchone()[0])['diagnostic']
         self.assertEqual(diagnostic,{'protocol_code':'RPC_INVALID_PAYLOAD'})
+
+    def test_new_owner_instruction_renews_once_without_resetting_policy(self):
+        first=self.recover()
+        class FailAgain:
+            def call(self,*a,**kw):raise WorkerError('CLI_FAILED_UNCERTAIN')
+        Controller(self.store,FailAgain()).execute(self.run,'owner')
+        row=self.store.read(self.run,'owner')
+        request=dict(self.args,decision_id='synthetic-repair-2',renewal_decision_id='synthetic-new-owner-GO',
+                     expected_fence=row['fence'],expected_attempt_fence=row['fence'],expected_calls=row['calls'])
+        second=self.store.reconcile_missing(self.run,'owner',**request)
+        self.assertEqual(second['old_deadline'],first['new_deadline'])
+        self.assertEqual(second['calls_preserved'],14)
+        self.assertEqual(self.store.reconcile_missing(self.run,'owner',**request),second)
+        self.assertEqual(self.store.read(self.run,'owner')['intake'],self.before['intake'])
+        Controller(self.store,FailAgain()).execute(self.run,'owner');row=self.store.read(self.run,'owner')
+        request.update(decision_id='synthetic-repair-3',expected_fence=row['fence'],expected_attempt_fence=row['fence'],expected_calls=row['calls'])
+        with self.assertRaises(Conflict):self.store.reconcile_missing(self.run,'owner',**request)

@@ -154,7 +154,8 @@ class Store:
 
     def reconcile_missing(self, run, owner, *, decision_id, stage, author,
                           expected_fence, expected_calls, expected_attempt_fence,
-                          worker_stopped, no_receipt, extend_seconds=0):
+                          worker_stopped, no_receipt, extend_seconds=0,
+                          renewal_decision_id=None):
         """Explicit owner decision, never an automatic retry or arbitrary artifact import.
 
         The owner must first establish worker shutdown and absence of a retained
@@ -176,6 +177,10 @@ class Store:
                      expected_fence=expected_fence,expected_calls=expected_calls,
                      expected_attempt_fence=expected_attempt_fence,
                      worker_stopped=True,no_receipt=True,extend_seconds=extend_seconds)
+        if renewal_decision_id is not None:
+            if not isinstance(renewal_decision_id,str) or not re.fullmatch(r'[A-Za-z0-9._:-]{1,120}',renewal_decision_id) or not extend_seconds:
+                raise ValueError('explicit bounded renewal decision required')
+            request['renewal_decision_id']=renewal_decision_id
         now=time.time()
         with self.db() as db:
             row=self._row(db,run,owner)
@@ -197,7 +202,13 @@ class Store:
             intake=json.loads(row['intake'])
             if row['calls']>=intake['max_calls']:raise Conflict('inference budget exhausted')
             if extend_seconds and any(d['request']['extend_seconds'] for d in decisions):
-                raise Conflict('operational deadline already extended')
+                # A NEW human repair instruction may renew once under its own
+                # stable authority ID. Never reset intake, calls or old policy.
+                if renewal_decision_id is None:
+                    raise Conflict('operational deadline already extended')
+                if any(d['request'].get('renewal_decision_id')==renewal_decision_id or
+                       d['request']['decision_id']==renewal_decision_id for d in decisions):
+                    raise Conflict('renewal decision already consumed')
             deadline=max(row['deadline'],now+extend_seconds) if extend_seconds else row['deadline']
             if deadline<=now:raise Conflict('explicit bounded deadline extension required')
             manifest=[dict(a) for a in db.execute('SELECT stage,author,hash FROM artifacts WHERE run=? ORDER BY stage,author',(run,))]
