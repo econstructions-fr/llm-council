@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import signal
 
 
 class ProtocolError(ValueError):
@@ -27,8 +28,10 @@ def failure_metadata(process, stderr, code):
              ('NETWORK_MARKER',('timed out','connection reset','stream disconnected')),
              ('CONTEXT_MARKER',('context window','context length')))
     kind=next((k for k,words in markers if any(w in text for w in words)),'OTHER')
-    return {'protocol_code':code,'stderr_bytes':count,
+    result={'protocol_code':code,'stderr_bytes':count,
             'app_server_returncode':process.returncode,'stderr_class':kind}
+    if process.returncode == -signal.SIGXFSZ:result['exit_signal']='SIGXFSZ'
+    return result
 
 
 def exchange(process, model, schema, prompt, cwd):

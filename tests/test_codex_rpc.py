@@ -103,3 +103,13 @@ for line in sys.stdin:
             self.assertEqual(result['app_server_returncode'],23)
             self.assertEqual(result['stderr_class'],'PANIC_MARKER')
             self.assertNotIn('private',json.dumps(result));self.assertNotIn('secret',json.dumps(result))
+
+    def test_real_file_size_signal_is_classified_without_provider_text(self):
+        import signal
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryFile() as err:
+            script="import resource,signal,sys;resource.setrlimit(resource.RLIMIT_CORE,(0,0));signal.signal(signal.SIGXFSZ,signal.SIG_DFL);resource.setrlimit(resource.RLIMIT_FSIZE,(4096,4096));open(sys.argv[1],'wb').write(b'x'*8192)"
+            process=subprocess.Popen([sys.executable,'-c',script,str(Path(td)/'synthetic-state')],stderr=err)
+            process.wait(timeout=5)
+            self.assertEqual(process.returncode,-signal.SIGXFSZ)
+            result=failure_metadata(process,err,'RPC_EOF')
+            self.assertEqual(result['exit_signal'],'SIGXFSZ')
