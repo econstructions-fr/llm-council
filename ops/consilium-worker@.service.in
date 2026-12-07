@@ -26,5 +26,7 @@ MemoryMax=768M
 CPUQuota=75%
 TasksMax=64
 RuntimeMaxSec=270
-LimitFSIZE=4M
+# Official CLI local state/WAL can exceed 4 MiB on long structured turns.
+# IPC output still has its separate 2 MiB bound in worker/workers.py.
+LimitFSIZE=16M
 LimitCORE=0

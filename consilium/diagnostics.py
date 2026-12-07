@@ -24,6 +24,10 @@ def safe(value):
     if value.get('stderr_class') in ('PANIC_MARKER','OOM_MARKER','AUTH_MARKER',
             'QUOTA_MARKER','NETWORK_MARKER','CONTEXT_MARKER','OTHER'):
         result['stderr_class']=value['stderr_class']
+    if value.get('exit_signal')=='SIGXFSZ':result['exit_signal']='SIGXFSZ'
+    for key in ('max_work_file_bytes','work_files','file_limit_bytes'):
+        v=value.get(key)
+        if type(v) is int and 0<=v<10**13:result[key]=v
     for key in ('context_hash',):
         v=value.get(key)
         if isinstance(v,str) and re.fullmatch('[a-f0-9]{64}',v):result[key]=v
@@ -34,6 +38,21 @@ def safe(value):
                                'CANCELLED','UNCERTAIN_TIMEOUT','OUTPUT_TOO_LARGE','INVALID_WORKER_REPLY'):
         result['outcome']=value['outcome']
     return result
+
+
+def footprint(directory):
+    """Size/count only, no private paths, filenames, contents or symlink targets."""
+    import resource
+    maximum=count=0
+    for base,_,files in os.walk(directory,followlinks=False):
+        for name in files:
+            if count>=128:break
+            try:info=os.lstat(Path(base)/name)
+            except OSError:continue
+            if stat.S_ISREG(info.st_mode):maximum=max(maximum,info.st_size);count+=1
+        if count>=128:break
+    return {'max_work_file_bytes':maximum,'work_files':count,
+            'file_limit_bytes':max(0,resource.getrlimit(resource.RLIMIT_FSIZE)[0])}
 
 
 def record(home, value):

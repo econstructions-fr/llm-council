@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 from .models import encoded, digest
-from .diagnostics import record, safe
+from .diagnostics import record, safe, footprint
 
 MAX_BYTES=2*1024*1024
 
@@ -50,6 +50,7 @@ def run(author, request, disconnected=lambda:False):
             diagnostic=dict(author=author,stage=context.get('stage'),context_hash=digest(context),
                             started_at=started_at,duration_ms=int((time.monotonic()-started)*1000),
                             pid=process.pid,returncode=process.returncode,outcome=error or 'success')
+            diagnostic.update(footprint(work))
             try:diagnostic.update(safe(json.loads(Path(str(result)+'.diagnostic.json').read_text())))
             except (OSError,ValueError):pass
             diagnostic=safe(diagnostic);record(home,diagnostic)

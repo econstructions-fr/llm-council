@@ -16,6 +16,22 @@ from consilium.controller import Controller
 
 
 class OperationalCases(unittest.TestCase):
+    def test_provider_state_file_limit_exceeds_wal_but_ipc_remains_bounded(self):
+        text=(Path(__file__).parent.parent/'ops/consilium-worker@.service.in').read_text()
+        self.assertIn('LimitFSIZE=16M',text)
+        from consilium.worker import MAX_BYTES as worker_bound
+        from consilium.workers import MAX_BYTES as controller_bound
+        self.assertEqual(worker_bound,2*1024*1024);self.assertEqual(controller_bound,worker_bound)
+
+    def test_work_footprint_never_follows_credentials_or_returns_names(self):
+        from consilium.diagnostics import footprint
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);(root/'private-state').write_bytes(b'x'*100)
+            (root/'credential-link').symlink_to('/nonexistent/secret')
+            result=footprint(root)
+            self.assertEqual(result['work_files'],1);self.assertEqual(result['max_work_file_bytes'],100)
+            self.assertNotIn('private-state',json.dumps(result));self.assertNotIn('credential',json.dumps(result))
+
     def test_socket_is_private_before_accepting(self):
         with tempfile.TemporaryDirectory() as td:
             path=Path(td)/'api.sock'
