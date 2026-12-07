@@ -15,6 +15,22 @@ class ProtocolError(ValueError):
     def __init__(self,code):self.code=code;super().__init__(code)
 
 
+def failure_metadata(process, stderr, code):
+    """Classify fixed markers only. Not a root-cause claim or a retry grant."""
+    try:process.wait(timeout=0.25)
+    except subprocess.TimeoutExpired:pass
+    count=os.fstat(stderr.fileno()).st_size
+    stderr.seek(0);text=stderr.read(2*1024*1024).decode(errors='replace').lower()
+    markers=(('PANIC_MARKER',('panicked at',)),('OOM_MARKER',('out of memory','memory allocation failed')),
+             ('AUTH_MARKER',('unauthorized','authentication failed')),
+             ('QUOTA_MARKER',('usage limit','rate limit','quota exceeded')),
+             ('NETWORK_MARKER',('timed out','connection reset','stream disconnected')),
+             ('CONTEXT_MARKER',('context window','context length')))
+    kind=next((k for k,words in markers if any(w in text for w in words)),'OTHER')
+    return {'protocol_code':code,'stderr_bytes':count,
+            'app_server_returncode':process.returncode,'stderr_class':kind}
+
+
 def exchange(process, model, schema, prompt, cwd):
     sequence = 0
     thread_id = turn_id = None
@@ -108,8 +124,7 @@ def main():
                                      sys.stdin.read(),Path.cwd())
         except Exception as error:
             code=error.code if isinstance(error,ProtocolError) else 'RPC_INTERNAL_ERROR'
-            Path(result_path+'.diagnostic.json').write_text(json.dumps({
-                'protocol_code':code,'stderr_bytes':os.fstat(stderr.fileno()).st_size}))
+            Path(result_path+'.diagnostic.json').write_text(json.dumps(failure_metadata(process,stderr,code)))
             raise SystemExit(1) from None
         Path(result_path).write_text(json.dumps(payload))
         print(json.dumps(receipt))

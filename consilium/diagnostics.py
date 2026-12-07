@@ -16,11 +16,14 @@ def safe(value):
     """Allowlist receipt metadata at the worker/controller boundary."""
     if not isinstance(value,dict):return {}
     result={}
-    for key in ('started_at','duration_ms','pid','returncode','stderr_bytes'):
+    for key in ('started_at','duration_ms','pid','returncode','stderr_bytes','app_server_returncode'):
         v=value.get(key)
         if type(v) in (int,float) and abs(v)<10**13:result[key]=v
     if isinstance(value.get('protocol_code'),str) and value['protocol_code'] in CODES:
         result['protocol_code']=value['protocol_code']
+    if value.get('stderr_class') in ('PANIC_MARKER','OOM_MARKER','AUTH_MARKER',
+            'QUOTA_MARKER','NETWORK_MARKER','CONTEXT_MARKER','OTHER'):
+        result['stderr_class']=value['stderr_class']
     for key in ('context_hash',):
         v=value.get(key)
         if isinstance(v,str) and re.fullmatch('[a-f0-9]{64}',v):result[key]=v
