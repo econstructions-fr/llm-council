@@ -33,5 +33,5 @@ class SocketWorkers:
                 if size>MAX_BYTES:raise WorkerError('OUTPUT_TOO_LARGE')
             try:reply=json.loads(b''.join(chunks))
             except (ValueError,UnicodeError):raise WorkerError('INVALID_WORKER_REPLY') from None
-            if 'error' in reply:raise WorkerError(reply['error'],safe_to_retry=reply.get('safe_to_retry') is True)
+            if 'error' in reply:raise WorkerError(reply['error'],safe_to_retry=reply.get('safe_to_retry') is True,diagnostic=reply.get('diagnostic'))
             return reply
